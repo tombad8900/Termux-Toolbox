@@ -1,0 +1,62 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.tombad8900.termuxtoolbox"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+7-->INJECTED
+8        android:minSdkVersion="23"
+8-->INJECTED
+9        android:targetSdkVersion="35" />
+9-->INJECTED
+10
+11    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+11-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:3:5-73
+11-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:3:22-70
+12
+13    <queries>
+13-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:4:5-61
+14        <package android:name="com.termux" />
+14-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:4:14-51
+14-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:4:23-48
+15    </queries>
+16
+17    <application
+17-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:5:5-10:19
+18        android:debuggable="true"
+19        android:extractNativeLibs="false"
+19-->INJECTED
+20        android:label="Termux Toolbox"
+20-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:5:82-112
+21        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+21-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:5:18-81
+22        android:usesCleartextTraffic="false" >
+22-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:5:113-149
+23        <activity
+23-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:6:9-8:20
+24            android:name="com.tombad8900.termuxtoolbox.MainActivity"
+24-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:6:19-47
+25            android:exported="true" >
+25-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:6:48-71
+26            <intent-filter>
+26-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:7:13-154
+27                <action android:name="android.intent.action.MAIN" />
+27-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:7:28-79
+27-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:7:36-77
+28
+29                <category android:name="android.intent.category.LAUNCHER" />
+29-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:7:79-138
+29-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:7:89-136
+30            </intent-filter>
+31        </activity>
+32
+33        <receiver
+33-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:9:9-83
+34            android:name="com.tombad8900.termuxtoolbox.TermuxResultReceiver"
+34-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:9:19-55
+35            android:exported="false" />
+35-->/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:9:56-80
+36    </application>
+37
+38</manifest>

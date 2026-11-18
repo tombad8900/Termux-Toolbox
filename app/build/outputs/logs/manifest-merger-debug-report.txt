@@ -1,0 +1,65 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:2:1-11:12
+INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:2:1-11:12
+INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:2:1-11:12
+INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:2:1-11:12
+	package
+		INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml
+	android:versionName
+		INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml
+	android:versionCode
+		INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:2:11-69
+uses-permission#com.termux.permission.RUN_COMMAND
+ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:3:5-73
+	android:name
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:3:22-70
+queries
+ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:4:5-61
+package#com.termux
+ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:4:14-51
+	android:name
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:4:23-48
+application
+ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:5:5-10:19
+INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:5:5-10:19
+	android:extractNativeLibs
+		INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml
+	android:label
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:5:82-112
+	android:theme
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:5:18-81
+	android:usesCleartextTraffic
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:5:113-149
+activity#com.tombad8900.termuxtoolbox.MainActivity
+ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:6:9-8:20
+	android:exported
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:6:48-71
+	android:name
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:6:19-47
+intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
+ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:7:13-154
+action#android.intent.action.MAIN
+ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:7:28-79
+	android:name
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:7:36-77
+category#android.intent.category.LAUNCHER
+ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:7:79-138
+	android:name
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:7:89-136
+receiver#com.tombad8900.termuxtoolbox.TermuxResultReceiver
+ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:9:9-83
+	android:exported
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:9:56-80
+	android:name
+		ADDED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml:9:19-55
+uses-sdk
+INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml
+INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /data/data/com.termux/files/home/Termux-Toolbox/app/src/main/AndroidManifest.xml
