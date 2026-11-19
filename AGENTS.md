@@ -1,0 +1,19 @@
+# AGENTS.md
+
+## Project
+Termux-Toolbox is an Android companion for the real Termux environment. Preserve the real Termux shell, paths, commands, and compatibility with existing Termux workflows. The app UI is an assisting layer, not a replacement shell.
+
+## Working rules
+- Inspect the repository and its current instructions before changing code.
+- Preserve existing user work. Never use destructive Git operations or overwrite uncertain state.
+- Make focused changes, inspect the resulting diff, and run relevant validation before reporting completion.
+- Use Termux only when a device-side action is required; provide one copy-ready command and wait for its result.
+- Keep terminal command history immutable; retain failures and corrections rather than erasing history.
+- Do not claim a build, installation, or runtime test passed without evidence.
+- Keep generated build/cache artifacts out of source restoration unless intentionally required.
+
+## Project-specific priorities
+- Recover and reconcile the complete working source before implementing terminal-copy changes.
+- The terminal copy action should eventually copy only the latest command and all its output, while preserving the full terminal scrollback.
+- The yellow output marker is configured by PS0 in ~/.bashrc; preserve it. Do not treat every marker occurrence as a new command boundary without testing multiline and interactive behavior.
+- Preserve the real interactive PTY session and support multiple output chunks per command.
