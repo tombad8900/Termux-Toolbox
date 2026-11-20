@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -510,6 +511,20 @@ class TerminalActivity : Activity() {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("Termux Toolbox terminal output", text))
                 showStatus("تم نسخ سجل الطرفية للجلسة الحالية. يمكنك لصقه الآن.")
+            }
+        }
+
+        @JavascriptInterface
+        fun requestKeyboard() {
+            mainHandler.post {
+                if (destroyed || !::terminalWeb.isInitialized) return@post
+                terminalWeb.requestFocus()
+                val inputMethodManager =
+                    getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                inputMethodManager.showSoftInput(
+                    terminalWeb,
+                    InputMethodManager.SHOW_IMPLICIT
+                )
             }
         }
 
