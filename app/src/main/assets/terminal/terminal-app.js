@@ -41,7 +41,11 @@ window.ToolboxTerminal={
  write:function(id,encoded){const item=sessions.get(id);if(item)item.term.write(decodeBase64(encoded));},
  activate:function(id){
   sessions.forEach((item,key)=>item.panel.classList.toggle('active',key===id));
-  const item=sessions.get(id);if(item){fitOne(id,item);item.term.refresh(0,item.term.rows-1);item.term.focus();}
+  const item=sessions.get(id);if(item){
+   fitOne(id,item);item.term.refresh(0,item.term.rows-1);item.term.focus();
+   if(window.NativeTerminal&&window.NativeTerminal.requestKeyboard)
+    window.NativeTerminal.requestKeyboard();
+  }
  },
  sendText:function(id,value){const item=sessions.get(id);if(item&&window.NativeTerminal)window.NativeTerminal.sendInput(id,encodeBase64(value));},
  copyBuffer:function(id){
