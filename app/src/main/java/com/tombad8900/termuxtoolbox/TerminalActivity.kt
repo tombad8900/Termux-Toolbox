@@ -559,7 +559,20 @@ class TerminalActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::terminalWeb.isInitialized) terminalWeb.onResume()
+        if (::terminalWeb.isInitialized) {
+            terminalWeb.onResume()
+            terminalWeb.post {
+                if (destroyed || !pageReady) return@post
+                terminalWeb.requestFocus()
+                val sessionId = activeSessionId
+                if (sessionId != null && sessions.containsKey(sessionId)) {
+                    terminalWeb.evaluateJavascript(
+                        "window.ToolboxTerminal.activate(" + JSONObject.quote(sessionId) + ")",
+                        null
+                    )
+                }
+            }
+        }
     }
     override fun onPause() {
         if (::terminalWeb.isInitialized) terminalWeb.onPause()
