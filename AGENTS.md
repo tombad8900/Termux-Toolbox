@@ -14,6 +14,9 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 
 ## Project-specific priorities
 - Recover and reconcile the complete working source before implementing terminal-copy changes.
+- Verify the complete terminal WebView asset entrypoint and its local xterm/FitAddon dependencies before changing terminal behavior; TerminalActivity must not load an asset path that is absent from the repository.
+- Verify Android manifest/navigation wiring before treating a screen implementation as reachable in the app.
+- Build the request-follow-up and live-preview features on an explicit, persistent operation model; corrections must supersede prior active steps without deleting immutable history.
 - The terminal copy action should eventually copy only the latest command and all its output, while preserving the full terminal scrollback.
 - The yellow output marker is configured by PS0 in ~/.bashrc; preserve it. Do not treat every marker occurrence as a new command boundary without testing multiline and interactive behavior.
 - Preserve the real interactive PTY session and support multiple output chunks per command.
