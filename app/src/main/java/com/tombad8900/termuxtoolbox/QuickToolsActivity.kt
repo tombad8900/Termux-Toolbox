@@ -107,7 +107,7 @@ class QuickToolsActivity : Activity() {
                 }
                 val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 line.addView(label(tool.name, 17, true), LinearLayout.LayoutParams(0, -2, 1f))
-                line.addView(label(if (tool.source == "builtin") "أصلية" else "إضافتي", 11, true))
+                line.addView(label(if (tool.source == "builtin") "أصلية" else if (tool.filename.endsWith(".disabled")) "معطّلة" else "إضافتي", 11, true))
                 card.addView(line)
                 card.addView(label(tool.description.ifBlank { tool.id }, 12, false), top(5))
                 card.setOnClickListener { toolPage(tool) }
@@ -138,12 +138,16 @@ class QuickToolsActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
         root.addView(actions, top(10))
         val isCheck = tool.id == "iptv_checker" || tool.id == "link_checker"
-        root.addView(label("وضع الفحص", 13, true), top(12)).visibility = if (isCheck) View.VISIBLE else View.GONE
+        val modeLabel = label("وضع الفحص", 13, true)
+        root.addView(modeLabel, top(12))
+        modeLabel.visibility = if (isCheck) View.VISIBLE else View.GONE
         mode = spinner(listOf("عينة سريعة (50)", "فحص كامل"))
         root.addView(mode, top(4))
         mode.visibility = if (isCheck) View.VISIBLE else View.GONE
         val isConverter = tool.id == "format_converter"
-        root.addView(label("صيغة الإخراج", 13, true), top(10)).visibility = if (isConverter) View.VISIBLE else View.GONE
+        val targetLabel = label("صيغة الإخراج", 13, true)
+        root.addView(targetLabel, top(10))
+        targetLabel.visibility = if (isConverter) View.VISIBLE else View.GONE
         target = spinner(listOf("M3U", "JSON", "CSV", "TXT"))
         root.addView(target, top(4))
         target.visibility = if (isConverter) View.VISIBLE else View.GONE
@@ -176,7 +180,7 @@ class QuickToolsActivity : Activity() {
     private fun manageMenu(tool: Tool) {
         val choices = if (tool.source == "builtin")
             arrayOf("نسخ الكود الأصلي", "مشاركة الكود")
-        else arrayOf("تعديل الكود", "نسخ الكود", "مشاركة الكود", "تعطيل الإضافة", "استعادة نسخة احتياطية", "حذف الإضافة")
+        else arrayOf("تعديل الكود", "نسخ الكود", "مشاركة الكود", if (tool.filename.endsWith(".disabled")) "تفعيل الإضافة" else "تعطيل الإضافة", "استعادة نسخة احتياطية", "حذف الإضافة")
         android.app.AlertDialog.Builder(this).setTitle("إدارة " + tool.name).setItems(choices) { _, which ->
             if (tool.source == "builtin") {
                 readSource(tool) { if (it != null) if (which == 0) copyCode(it) else shareCode(tool, it) }
@@ -184,7 +188,7 @@ class QuickToolsActivity : Activity() {
                 0 -> readSource(tool) { if (it != null) editor(tool, it) }
                 1 -> readSource(tool) { if (it != null) copyCode(it) }
                 2 -> readSource(tool) { if (it != null) shareCode(tool, it) }
-                3 -> managerAction("disable", tool)
+                3 -> managerAction(if (tool.filename.endsWith(".disabled")) "enable" else "disable", tool)
                 4 -> managerAction("restore", tool)
                 5 -> android.app.AlertDialog.Builder(this).setMessage("سيُحذف ملف الإضافة بعد حفظ نسخة احتياطية.")
                     .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ -> managerAction("delete", tool) }.show()
