@@ -72,7 +72,7 @@ def main():
             "elapsed_ms": int((time.monotonic() - started) * 1000)
         }
         print(json.dumps(response, ensure_ascii=False))
-        return 0 if response["ok"] else 1
+        return 0  # Tool failures are returned as JSON; keep the transport pipeline successful.
     except Exception as exc:
         message = str(exc) if isinstance(exc, ValueError) else "تعذر تنفيذ الأداة"
         print(json.dumps({"ok": False, "summary": message, "output": ""}, ensure_ascii=False))
