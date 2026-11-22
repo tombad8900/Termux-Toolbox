@@ -152,16 +152,16 @@ class TermuxPtySession private constructor(
                     response.optString("message", "تعذر فحص جلسات Toolbox")
                 }
                 val array = response.optJSONArray("sessions") ?: org.json.JSONArray()
-                return buildList {
-                    for (index in 0 until minOf(array.length(), 128)) {
-                        val item = array.optJSONObject(index) ?: continue
-                        val name = item.optString("name")
-                        val cwd = item.optString("cwd")
-                        if (name.matches(Regex("tbx_[A-Za-z0-9_-]{1,44}")) && cwd.startsWith("/")) {
-                            add(OwnedPersistentTerminalSession(name, cwd))
-                        }
+                val result = mutableListOf<OwnedPersistentTerminalSession>()
+                for (index in 0 until minOf(array.length(), 128)) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val name = item.optString("name")
+                    val cwd = item.optString("cwd")
+                    if (name.matches(Regex("tbx_[A-Za-z0-9_-]{1,44}")) && cwd.startsWith("/")) {
+                        result.add(OwnedPersistentTerminalSession(name, cwd))
                     }
                 }
+                return result
             } finally {
                 try { socket.close() } catch (_: Exception) {}
             }
