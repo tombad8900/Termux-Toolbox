@@ -36,3 +36,13 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - Sessions become persistent user-visible saved sessions only after an explicit save action with an optional display name.
 - The saved-sessions screen opens only the session selected by the user; removing an entry from that list must not silently kill its tmux session.
 - Backgrounding the app must not create another terminal. Keep PTY attachment lifecycle separate from persistent tmux session lifetime.
+
+## Terminal capture transport (protocol v3)
+- Keep command capture separate from the PTY bytes used to render xterm.js.
+- For new compatible tmux sessions, capture pane output through an app-owned tmux pipe-pane process writing to a private FIFO; forward it as independent bridge capture frames.
+- Keep START/END as private OSC 777 markers in the pane stream. Do not wrap them in tmux DCS passthrough.
+- Persist the original pane ID in the owned tmux session. Reattach capture only to that pane; never silently switch to the active pane or replace a pipe-pane not marked as Toolbox-owned.
+- Mark protocol-v3 sessions explicitly. Older sessions must remain usable for terminal interaction but report that a fresh session is required for command-output capture.
+- On reattach, stop only a stale Toolbox-owned pipe, clean its recorded FIFO, and create a new private FIFO. On detach/close, stop the owned pipe and remove its FIFO.
+- Keep onOutput for terminal rendering and onCapture for TerminalCommandCapture.accept; do not feed both streams into the same capture parser.
+- Verify Python syntax, bridge protocol, restore behavior, high-volume output, UTF-8, and interactive TUI behavior before calling this transport complete.
