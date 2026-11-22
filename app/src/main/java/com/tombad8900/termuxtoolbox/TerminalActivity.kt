@@ -509,7 +509,7 @@ class TerminalActivity : Activity() {
                     .put("label", it.label)
             )
         }
-        savedSessionsPrefs().edit().putString("sessions", array.toString()).apply()
+        savedSessionsPrefs().edit().putString("sessions", array.toString()).commit()
     }
 
     private fun restoreSavedSession(item: SavedTerminalSession) {
@@ -740,22 +740,23 @@ class TerminalActivity : Activity() {
                         val openedId = sessionPersistentNames.entries.firstOrNull {
                             it.value == item.name
                         }?.key
+                        var recoveryRecordOk = true
                         if (openedId != null) {
                             val openedCwd = sessionDirectories[openedId]
                             if (openedCwd != null) {
-                                val restoredToTransient = transientSessionStore.put(
+                                recoveryRecordOk = transientSessionStore.put(
                                     TransientTerminalSession(
                                         item.name, openedCwd,
                                         sessionNames[openedId] ?: item.label,
                                         System.currentTimeMillis()
                                     )
                                 )
-                                if (!restoredToTransient) {
-                                    showStatus("أُزيل الاسم من القائمة، لكن تعذر تسجيل الجلسة المفتوحة للتعافي.")
-                                }
                             }
                         }
-                        showStatus("أُزيلت من القائمة. جلسة tmux لم تُحذف.")
+                        showStatus(
+                            if (recoveryRecordOk) "أُزيلت من القائمة. جلسة tmux لم تُحذف."
+                            else "أُزيل الاسم من القائمة، لكن تعذر تسجيل الجلسة المفتوحة للتعافي."
+                        )
                         dialog.dismiss()
                     }
                     .show()
