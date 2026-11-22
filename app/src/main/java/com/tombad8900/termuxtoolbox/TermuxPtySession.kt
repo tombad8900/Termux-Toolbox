@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal data class OwnedPersistentTerminalSession(val name: String, val cwd: String)
+
 /** One authenticated socket owns exactly one remote PTY session. */
 class TermuxPtySession private constructor(
     private val socket: Socket,
@@ -118,6 +120,53 @@ class TermuxPtySession private constructor(
     }
 
     companion object {
+        fun listOwnedPersistentSessions(
+            endpoint: TermuxBridgeEndpoint
+        ): List<OwnedPersistentTerminalSession> {
+            require(endpoint.port in 1024..65535)
+            require(endpoint.token.matches(Regex("[0-9a-f]{64}")))
+            val socket = Socket()
+            try {
+                socket.connect(InetSocketAddress("127.0.0.1", endpoint.port), 5000)
+                socket.soTimeout = 5000
+                val reader = BufferedReader(
+                    InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)
+                )
+                val writer = BufferedWriter(
+                    OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8)
+                )
+                fun send(frame: JSONObject) {
+                    writer.write(frame.toString())
+                    writer.newLine()
+                    writer.flush()
+                }
+                send(JSONObject().put("token", endpoint.token))
+                val auth = reader.readLine() ?: error("لم يصل رد المصادقة")
+                check(JSONObject(auth).optString("status") == "AUTH_OK") {
+                    "فشلت مصادقة خدمة Termux"
+                }
+                send(JSONObject().put("action", "list_owned"))
+                val line = reader.readLine() ?: error("لم يصل رد فحص الجلسات")
+                val response = JSONObject(line)
+                check(response.optString("status") == "OWNED_SESSIONS") {
+                    response.optString("message", "تعذر فحص جلسات Toolbox")
+                }
+                val array = response.optJSONArray("sessions") ?: org.json.JSONArray()
+                return buildList {
+                    for (index in 0 until minOf(array.length(), 4)) {
+                        val item = array.optJSONObject(index) ?: continue
+                        val name = item.optString("name")
+                        val cwd = item.optString("cwd")
+                        if (name.matches(Regex("tbx_[A-Za-z0-9_-]{1,44}")) && cwd.startsWith("/")) {
+                            add(OwnedPersistentTerminalSession(name, cwd))
+                        }
+                    }
+                }
+            } finally {
+                try { socket.close() } catch (_: Exception) {}
+            }
+        }
+
         fun destroyPersistent(
             endpoint: TermuxBridgeEndpoint,
             persistentName: String
