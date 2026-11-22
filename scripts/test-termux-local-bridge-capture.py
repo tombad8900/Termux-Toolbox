@@ -132,6 +132,10 @@ try:
     assert "CAPTURE-FIRST-111".encode() in captured
     assert "مرحبا".encode("utf-8") in captured
     print("TMUX_FIFO_CAPTURE_MULTILINE_UTF8_OK")
+    large = first.capture_command("seq 1 200", "200")
+    for sample in (b"1", b"50", b"100", b"200"):
+        assert sample in large, "large output sample missing: " + repr(sample)
+    print("TMUX_FIFO_CAPTURE_LARGE_OUTPUT_OK")
 
     first.close_session()
     restored = Client(port)
