@@ -842,10 +842,12 @@ class TerminalActivity : Activity() {
             mainHandler.post {
                 if (destroyed || !sessions.containsKey(sessionId)) return@post
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val captureLog = commandCaptures[sessionId]?.readDiagnostics().orEmpty()
+                val combined = text + "\\n\\n--- TBX_CAPTURE Kotlin log ---\\n" + captureLog
                 clipboard.setPrimaryClip(
-                    ClipData.newPlainText("Termux Toolbox input diagnostics", text)
+                    ClipData.newPlainText("Termux Toolbox diagnostics", combined.takeLast(100000))
                 )
-                showStatus("تم نسخ تقرير تشخيص الإدخال. الصقه هنا.")
+                showStatus("تم نسخ تقرير التشخيص مع سجل الالتقاط. الصقه هنا.")
             }
         }
 
