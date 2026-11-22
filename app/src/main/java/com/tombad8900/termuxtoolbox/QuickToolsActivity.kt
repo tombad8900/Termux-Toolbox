@@ -35,8 +35,20 @@ class QuickToolsActivity : Activity() {
     private val tools = mutableListOf<Tool>()
     private var activeTool: Tool? = null
     private var lastOutput = ""
-    private var activeInput: QuickToolsTransfer? = null
-    private var activeOutput: QuickToolsTransfer? = null
+    private val activeTransfers = java.util.concurrent.ConcurrentHashMap.newKeySet<QuickToolsSocketTransfer>()
+    private val busy = AtomicBoolean(false)
+    private val requestSave = 721
+    private val home = "\$HOME/.local/share/termux-toolbox/quick-tools/tools"
+    private val homePath = TermuxCommand.TERMUX_HOME + "/.local/share/termux-toolbox/quick-tools/tools"
+    private val pythonPath = TermuxCommand.TERMUX_PREFIX + "/bin/python"
+
+    private data class PythonResponse(
+        val stdout: String = "",
+        val stderr: String = "",
+        val exitCode: Int = -1,
+        val transportError: String? = null
+    )
+
     private val busy = AtomicBoolean(false)
     private val requestSave = 721
     private val home = "\$HOME/.local/share/termux-toolbox/quick-tools/tools"
@@ -258,16 +270,76 @@ class QuickToolsActivity : Activity() {
     }
 
     private fun sendCodeToManager(action: String, id: String, code: String, callback: (JSONObject) -> Unit) {
-        val transfer = QuickToolsBundleProvider.createInput(this, code.toByteArray(Charsets.UTF_8))
-        val script = "export PATH=\"/system/bin:\$PATH\"; /system/bin/content read --uri '" + transfer.uri + "' | python \"" + home +
-            "/builtin/tool_manager.py\" " + action + " " + id
-        client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
-            TermuxCommand.TERMUX_HOME, "فحص كود الأداة", timeoutMs = 30000L)) { result ->
-            QuickToolsBundleProvider.removeInput(transfer.id)
-            QuickToolsBundleProvider.revoke(this, transfer.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            callback(runCatching { JSONObject(result.stdout.trim()) }.getOrElse {
-                JSONObject().put("ok", false).put("message", result.stderr.take(250))
-            })
+        if (!id.matches(Regex("[a-z][a-z0-9_]{1,39}"))) {
+            callback(JSONObject().put("ok", false).put("message", "معرّف الأداة غير صالح."))
+            return
+        }
+        val command = listOf(homePath + "/builtin/tool_manager.py", action, id)
+        executeWithInput(code.toByteArray(Charsets.UTF_8), command, "إدارة كود الأداة", 30_000L) { result ->
+            val parsed = runCatching { JSONObject(result.stdout.trim()) }.getOrNull()
+            callback(parsed ?: JSONObject().put("ok", false).put(
+                "message", result.transportError ?: result.stderr.take(250).ifBlank { "تعذر قراءة استجابة مدير الأدوات." }
+            ))
+        }
+    }
+
+    private fun executeWithInput(
+        payload: ByteArray,
+        childArguments: List<String>,
+        commandLabel: String,
+        timeoutMs: Long,
+        callback: (PythonResponse) -> Unit
+    ) {
+        val transfer = try {
+            QuickToolsSocketTransfer(payload, timeoutMs + 5_000L)
+        } catch (error: Exception) {
+            payload.fill(0)
+            callback(PythonResponse(transportError = error.message ?: "تعذر فتح قناة النقل المحلية."))
+            return
+        }
+        payload.fill(0)
+        activeTransfers.add(transfer)
+        val arguments = listOf(
+            "-c",
+            QuickToolsSocketTransfer.PYTHON_CLIENT_CODE,
+            transfer.port.toString(),
+            transfer.token
+        ) + childArguments
+
+        client.execute(TermuxCommand(
+            executablePath = pythonPath,
+            arguments = arguments,
+            workingDirectory = TermuxCommand.TERMUX_HOME,
+            commandLabel = commandLabel,
+            timeoutMs = timeoutMs
+        )) { commandResult ->
+            Thread({
+                val packet = transfer.awaitResponse(if (commandResult.isSuccess) 15_000L else 2_000L)
+                val response = if (packet == null) {
+                    PythonResponse(
+                        stderr = commandResult.stderr,
+                        transportError = transfer.failureReason
+                            ?: commandResult.errorMessage.takeIf { it.isNotBlank() }
+                            ?: "لم تصل استجابة Termux عبر قناة النقل المحلية."
+                    )
+                } else {
+                    val envelope = runCatching { JSONObject(String(packet, Charsets.UTF_8)) }.getOrNull()
+                    if (envelope == null) {
+                        PythonResponse(transportError = "استجابة Termux عبر قناة النقل غير صالحة.")
+                    } else {
+                        PythonResponse(
+                            stdout = envelope.optString("stdout"),
+                            stderr = envelope.optString("stderr"),
+                            exitCode = envelope.optInt("exit_code", 127)
+                        )
+                    }
+                }
+                transfer.close()
+                activeTransfers.remove(transfer)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) callback(response)
+                }
+            }, "quicktools-command-result").start()
         }
     }
 
@@ -344,52 +416,51 @@ class QuickToolsActivity : Activity() {
     private fun runTool() {
         if (!busy.compareAndSet(false, true)) return
         val tool = activeTool
-        if (tool == null || input.text.isNullOrBlank()) { busy.set(false); status.text = "أدخل المحتوى أولًا."; return }
-        val incoming = QuickToolsBundleProvider.createInput(this, input.text.toString().toByteArray(Charsets.UTF_8))
-        val outgoing = QuickToolsBundleProvider.createOutput(this)
-        activeInput = incoming
-        activeOutput = outgoing
+        if (tool == null || input.text.isNullOrBlank()) {
+            busy.set(false)
+            status.text = "أدخل المحتوى أولًا."
+            return
+        }
+        if (!tool.id.matches(Regex("[a-z][a-z0-9_]{1,39}"))) {
+            busy.set(false)
+            status.text = "معرّف الأداة غير صالح."
+            return
+        }
+
+        val payload = input.text.toString().toByteArray(Charsets.UTF_8)
         input.setText("")
         lastOutput = ""
         saveButton.isEnabled = false
         runButton.isEnabled = false
         status.text = "جارٍ تنفيذ " + tool.name + "..."
         output.text = "جارٍ المعالجة..."
+
         val checkMode = if (mode.selectedItemPosition == 1) "full" else "sample"
         val targetName = listOf("m3u", "json", "csv", "txt").getOrElse(target.selectedItemPosition) { "m3u" }
-        val script = "export PATH=\"/system/bin:\$PATH\"; set -o pipefail; /system/bin/content read --uri '" + incoming.uri +
-            "' | python \"" + home + "/builtin/quicktools.py\" --tool '" + tool.id +
-            "' --timeout 8 --threads 20 --mode '" + checkMode + "' --sample-size 50 --target '" +
-            targetName + "' | /system/bin/content write --uri '" + outgoing.uri + "'"
-        client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
-            TermuxCommand.TERMUX_HOME, "تشغيل " + tool.name, timeoutMs = 600000L)) { result ->
-            QuickToolsBundleProvider.removeInput(incoming.id)
-            QuickToolsBundleProvider.revoke(this, incoming.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            activeInput = null
-            if (!result.isSuccess) {
-                finishRun()
-                status.text = "فشل التنفيذ: " + result.errorMessage.ifBlank { result.stderr }.take(300)
-                output.text = result.stderr.take(4000)
-                cleanupOutput(outgoing)
-                return@execute
-            }
-            Thread({
-                val payload = QuickToolsBundleProvider.awaitOutput(outgoing.id, 15000)
-                runOnUiThread {
-                    cleanupOutput(outgoing)
-                    if (payload == null) {
-                        status.text = "تعذر استلام النتيجة."
-                    } else showResult(payload)
-                    finishRun()
-                }
-            }, "quicktools-result").start()
-        }
-    }
+        val command = listOf(
+            homePath + "/builtin/quicktools.py",
+            "--tool", tool.id,
+            "--timeout", "8",
+            "--threads", "20",
+            "--mode", checkMode,
+            "--sample-size", "50",
+            "--target", targetName
+        )
 
-    private fun cleanupOutput(transfer: QuickToolsTransfer) {
-        QuickToolsBundleProvider.removeOutput(transfer.id)
-        QuickToolsBundleProvider.revoke(this, transfer.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        activeOutput = null
+        executeWithInput(payload, command, "تشغيل " + tool.name, 600_000L) { result ->
+            when {
+                result.transportError != null -> {
+                    status.text = "فشل الاتصال المحلي بـ Termux: " + result.transportError.take(250)
+                    output.text = result.stderr.take(4000)
+                }
+                result.exitCode != 0 -> {
+                    status.text = "فشل تنفيذ الأداة."
+                    output.text = result.stderr.ifBlank { result.stdout }.take(4000)
+                }
+                else -> showResult(result.stdout.toByteArray(Charsets.UTF_8))
+            }
+            finishRun()
+        }
     }
 
     private fun showResult(payload: ByteArray) {
@@ -428,8 +499,8 @@ class QuickToolsActivity : Activity() {
     }
 
     override fun onDestroy() {
-        activeInput?.let { QuickToolsBundleProvider.removeInput(it.id); QuickToolsBundleProvider.revoke(this, it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        activeOutput?.let { cleanupOutput(it) }
+        activeTransfers.toList().forEach { it.close() }
+        activeTransfers.clear()
         client.close()
         super.onDestroy()
     }
