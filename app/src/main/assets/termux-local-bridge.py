@@ -35,18 +35,18 @@ SESSIONS_LOCK = threading.Lock()
 PROMPT_CAPTURE_HOOK = (
     "__tbx_status=$?; "
     "__tbx_emit(){ local __tbx_seq=$1; "
-    "if [[ -n \${TMUX:-} ]]; then "
+    "if [[ -n ${TMUX:-} ]]; then "
     "printf '\\033Ptmux;'; "
-    "printf '%s' \"\${__tbx_seq//\$'\\033'/\$'\\033\\033'}\"; "
+    "printf '%s' \"${__tbx_seq//$'\\033'/$'\\033\\033'}\"; "
     "printf '\\033\\\\'; "
-    "else printf '%s' \"\$__tbx_seq\"; fi; }; "
+    "else printf '%s' \"$__tbx_seq\"; fi; }; "
     "__tbx_prompt_hook(){ local __tbx_rc=$__tbx_status; "
-    "if [[ \${__tbx_capture_active:-0} == 1 ]]; then "
-    "__tbx_emit \$'\\033]777;tbx;end\\007'; fi; "
+    "if [[ ${__tbx_capture_active:-0} == 1 ]]; then "
+    "__tbx_emit $'\\033]777;tbx;end\\007'; fi; "
     "__tbx_capture_active=1; "
-    "if [[ \${__tbx_ps0_saved+x} != x ]]; then __tbx_ps0_saved=\${PS0-}; fi; "
-    "PS0=\"\${__tbx_ps0_saved}\$( __tbx_emit \$'\\033]777;tbx;start\\007' )\"; "
-    "return \"\$__tbx_rc\"; }; __tbx_prompt_hook"
+    "if [[ ${__tbx_ps0_saved+x} != x ]]; then __tbx_ps0_saved=${PS0-}; fi; "
+    "PS0=\"${__tbx_ps0_saved}$( __tbx_emit $'\\033]777;tbx;start\\007' )\"; "
+    "return \"$__tbx_rc\"; }; __tbx_prompt_hook"
 )
 
 
