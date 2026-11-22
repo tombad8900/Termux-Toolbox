@@ -122,3 +122,10 @@
 - أصبح Link Checker يخفي userinfo والمسار والاستعلام والـ fragment في النتائج.
 - تم تحديث manifest SHA-256 بعد التعديلات.
 - **المتبقي قبل أي APK:** تشغيل `python -m py_compile` واختبار `scripts/test-quicktools.py`، مراجعة syntax Kotlin/Gradle، ثم بناء debug APK. لم يثبت أي من هذه الخطوات بعد، ولم يختبر Provider على الجهاز.
+
+
+## 2026-11-23 — متابعة M3U وواجهة Quick Tools
+- آخر تغييرات المصدر على الفرع feature/quick-tools-20261123: دعم M3U كصيغة افتراضية، وتحسين parser/export للحفاظ على EXTINF attributes وdirectives وترتيبها واسماء القنوات العربية، وتحديث manifest إلى version 3.
+- أضيفت اختبارات regression للـ round-trip وJSON/CSV إلى M3U، لكنها لم تُشغّل بعد. يلزم تشغيل python -m py_compile وscripts/test-quicktools.py ثم Gradle build على Termux.
+- لا تستخدم APK الذي بُني قبل هذه التغييرات.
+- طلب الواجهة التالي لم يُنفذ بعد: شبكة بطاقات مع بحث وتصنيفات، شاشة مستقلة للأداة، وإدارة إضافات تشمل الإضافة اليدوية الحالية ونسخ/استبدال الكود مع backup وفحص، والتعطيل/الحذف مع حماية الأدوات الأصلية. لا تخلط builtin مع user plugins ولا تعدّل ملفات الطرفية أو الجسر.
