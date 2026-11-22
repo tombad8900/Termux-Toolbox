@@ -42,11 +42,14 @@ def parse_m3u(text):
                 "extinf": extinf,
                 "directives": list(pending),
                 "raw_lines": list(raw_lines),
+                "_m3u_header": header,
                 **({"group": attrs["group-title"]} if "group-title" in attrs else {}),
             })
             pending, raw_lines, current_extinf = [], [], None
     if current_extinf is not None:
         pending.append(current_extinf)
+    for record in records:
+        record["_m3u_trailing"] = list(pending)
     return {"_m3u_header": header, "channels": records, "_m3u_trailing": pending}
 
 def _read(raw):
@@ -82,7 +85,8 @@ def _first(row, *keys):
 def _to_m3u(rows, metadata):
     if not isinstance(rows, list) or not rows:
         raise ValueError("لا توجد قنوات قابلة للحفظ بصيغة M3U")
-    lines = [_safe(metadata.get("_m3u_header", "#EXTM3U")) or "#EXTM3U"]
+    header = metadata.get("_m3u_header") or (rows[0].get("_m3u_header") if isinstance(rows[0], dict) else None) or "#EXTM3U"
+    lines = [_safe(header) or "#EXTM3U"]
     for index, row in enumerate(rows, 1):
         if not isinstance(row, dict):
             raise ValueError("بيانات القناة رقم {} ليست سجلًا صالحًا".format(index))
@@ -119,7 +123,7 @@ def _to_m3u(rows, metadata):
             lines.extend(_safe(x) for x in directives
                          if isinstance(x, str) and x.startswith("#") and not x.startswith("#EXTINF"))
         lines.extend((extinf, url))
-    trailing = metadata.get("_m3u_trailing", [])
+    trailing = metadata.get("_m3u_trailing") or (rows[0].get("_m3u_trailing", []) if isinstance(rows[0], dict) else [])
     if isinstance(trailing, list):
         lines.extend(_safe(x) for x in trailing if isinstance(x, str) and x.startswith("#"))
     return "\n".join(lines) + "\n"
