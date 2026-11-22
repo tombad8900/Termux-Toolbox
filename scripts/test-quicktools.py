@@ -51,7 +51,7 @@ def main():
     secret_url = "https://example.test/live/alice/secret/123.m3u8?username=alice&password=secret&token=abc"
     masked = iptv.mask_url(secret_url)
     assert all(secret not in masked for secret in ("alice", "secret", "abc"))
-    assert "***" in masked
+    assert "[مسار مخفي]" in masked
 
     links = load_plugin("link_checker.py")
     link_masked = links.mask_url("https://alice:secret@example.test/live/alice/secret?token=abc")
