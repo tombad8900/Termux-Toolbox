@@ -138,3 +138,10 @@
 - فحص الكود static syntax/metadata وليس sandbox؛ لا تشغّل إلا إضافات موثوقة لأنها تعمل بصلاحيات Termux.
 - الاختبارات الجديدة موجودة في scripts/test-quicktools.py، ولم تُشغّل بعد. لم يُنفذ Gradle compile/build أو اختبار جهاز بعد آخر تغييرات Kotlin/Provider.
 - الخطوة التالية: مزامنة الفرع على Termux، تشغيل py_compile واختبار quicktools، ثم compileDebugKotlin/assembleDebug. إذا فشل أي فحص، أصلح المصدر قبل تثبيت APK.
+### Quick Tools — آخر نقطة مراجعة
+- آخر التعديلات على الفرع feature/quick-tools-20261123؛ آخر commit معروف: b74ae797b0226cd6f333d54ee4fa91b0488e7b01.
+- مكتبة الأدوات تستخدم بطاقات GridLayout بعمودين، بحثًا وتصنيفات، وصفحة تشغيل مستقلة لكل أداة.
+- إدارة الإضافات اليدوية: محرر، فحص syntax/metadata، حفظ ذري، backup قبل الاستبدال والحذف، تعطيل/تفعيل، واستعادة آخر backup. الملفات الأصلية محمية ولا تتأثر بتحديث الحزمة.
+- الحزمة إصدار 4، وtool_manager.py موجود في manifest وZIP provider. تمت مطابقة hashes للأصول الستة مع manifest.
+- الفحص static فقط وليس sandbox؛ الإضافات تعمل بصلاحيات Termux ويجب أن تكون موثوقة.
+- **لم تُشغّل الاختبارات أو Gradle بعد هذه التغييرات.** الخطوة التالية: تشغيل py_compile واختبار scripts/test-quicktools.py على Termux، ثم compileDebugKotlin وassembleDebug. لا تثبّت APK قبل نجاحها.
