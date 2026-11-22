@@ -112,3 +112,13 @@
   `python -m py_compile app/src/main/assets/quicktools/*.py scripts/test-quicktools.py && python scripts/test-quicktools.py`
 - ثم نفّذ `gradle assembleDebug`، ولا تتابع إلى تثبيت APK إذا فشل البناء.
 - لا تغيّر `TerminalActivity`, `TerminalKeepAliveService`, `TermuxLocalBridgeClient` أو الجسر Python.
+
+
+## Quick Tools — تدقيق مصدر وإصلاحات أولية (2026-11-23)
+- راجعت واجهة `TermuxCommandClient` الفعلية وربطت التنفيذ بالـ constructor والـ callback الموجودين؛ لا توجد حاجة إلى افتراض API بديل.
+- أصلحت نص Installer لتجنب استيفاء Shell variables كأنها Kotlin identifiers.
+- أصلحت runner كي يحافظ على JSON الخاص بفشل الأداة بدل إسقاطه بسبب non-zero exit code في pipeline.
+- أصلحت regression test لاستخدام JSON الناتج بشكل صحيح، مع إصلاح newline fixtures وإضافة فحص إخفاء بيانات الدخول لـ Link Checker.
+- أصبح Link Checker يخفي userinfo والمسار والاستعلام والـ fragment في النتائج.
+- تم تحديث manifest SHA-256 بعد التعديلات.
+- **المتبقي قبل أي APK:** تشغيل `python -m py_compile` واختبار `scripts/test-quicktools.py`، مراجعة syntax Kotlin/Gradle، ثم بناء debug APK. لم يثبت أي من هذه الخطوات بعد، ولم يختبر Provider على الجهاز.
