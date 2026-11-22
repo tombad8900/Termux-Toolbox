@@ -778,7 +778,7 @@ class TerminalActivity : Activity() {
             )
             return
         }
-        showStatus("جارٍ تجهيز مخرجات الأمر الأخير...")
+        showStatus("جارٍ تجهيز مخرجات الأمر الأخير أو الدفعة متعددة الأسطر...")
         ioExecutor.execute {
             val result = runCatching { capture.readLatestText() }
             mainHandler.post {
@@ -794,7 +794,7 @@ class TerminalActivity : Activity() {
                     clipboard.setPrimaryClip(
                         ClipData.newPlainText("Termux Toolbox command output", text)
                     )
-                    showStatus("تم نسخ مخرجات الأمر الأخير كاملة.")
+                    showStatus("تم نسخ مخرجات الأمر الأخير أو الدفعة متعددة الأسطر كاملة.")
                 }
             }
         }
@@ -849,6 +849,12 @@ class TerminalActivity : Activity() {
 
         @JavascriptInterface
         fun sendInput(sessionId: String, base64Data: String) {
+            val capture = commandCaptures[sessionId]
+            if (capture != null && base64Data.length <= 90000) {
+                runCatching { Base64.decode(base64Data, Base64.DEFAULT) }
+                    .getOrNull()
+                    ?.let(capture::noteInput)
+            }
             sessions[sessionId]?.sendInput(base64Data)
         }
         @JavascriptInterface
