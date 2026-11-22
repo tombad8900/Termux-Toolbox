@@ -40,6 +40,7 @@ import java.util.concurrent.Executors
 
 class TerminalActivity : Activity() {
     private lateinit var commandClient: TermuxCommandClient
+    private lateinit var transientSessionStore: TransientTerminalSessionStore
     private lateinit var localBridgeClient: TermuxLocalBridgeClient
     private lateinit var terminalWeb: WebView
     private lateinit var statusView: TextView
@@ -112,6 +113,7 @@ class TerminalActivity : Activity() {
             captureEnabledSessions.remove(info.id)
             renderedOutputSequences.remove(info.id)
             removeSavedSession(info.persistentName)
+            transientSessionStore.remove(info.persistentName)
             terminalWeb.evaluateJavascript(
                 "window.ToolboxTerminal.removeSession(" +
                     JSONObject.quote(info.id) + ")", null
@@ -162,7 +164,7 @@ class TerminalActivity : Activity() {
         startupHandled = true
         val existing = host.sessionSnapshot()
         if (existing.isEmpty()) {
-            createSession(TermuxCommand.TERMUX_HOME)
+            recoverOrCreateTransientSessions()
             return
         }
         existing.forEach { info ->
@@ -194,6 +196,65 @@ class TerminalActivity : Activity() {
         }
     }
 
+    private fun recoverOrCreateTransientSessions() {
+        val recorded = transientSessionStore.read()
+        if (recorded.isEmpty()) {
+            createSession(TermuxCommand.TERMUX_HOME)
+            return
+        }
+        showStatus("جارٍ فحص الجلسات المؤقتة السابقة...")
+        localBridgeClient.startAndGetEndpoint { ready, error ->
+            if (destroyed) return@startAndGetEndpoint
+            if (ready == null) {
+                showStatus("تعذر فحص الجلسات السابقة؛ يمكنك إنشاء جلسة جديدة. " + (error ?: "").take(140))
+                createSession(TermuxCommand.TERMUX_HOME)
+                return@startAndGetEndpoint
+            }
+            endpoint = ready
+            ioExecutor.execute {
+                val result = runCatching { TermuxPtySession.listOwnedPersistentSessions(ready) }
+                mainHandler.post {
+                    if (destroyed) return@post
+                    val owned = result.getOrNull()
+                    if (owned == null) {
+                        showStatus("تعذر التحقق من ملكية الجلسات السابقة؛ لم يتم لمس أي جلسة.")
+                        createSession(TermuxCommand.TERMUX_HOME)
+                        return@post
+                    }
+                    val verified = recorded.mapNotNull { saved ->
+                        val match = owned.firstOrNull { it.name == saved.persistentName && it.cwd == saved.cwd }
+                            ?: return@mapNotNull null
+                        saved.copy(cwd = match.cwd)
+                    }.take(4)
+                    if (verified.isEmpty()) {
+                        createSession(TermuxCommand.TERMUX_HOME)
+                        return@post
+                    }
+                    showTransientRecoveryPrompt(ready, verified)
+                }
+            }
+        }
+    }
+
+    private fun showTransientRecoveryPrompt(bridge: TermuxBridgeEndpoint, candidates: List<TransientTerminalSession>) {
+        if (destroyed || isFinishing) return
+        val details = candidates.joinToString("\n") { "• " + it.label + " — " + it.cwd }
+        AlertDialog.Builder(this)
+            .setTitle("عُثر على جلسات طرفية سابقة")
+            .setMessage("تحقق التطبيق من وجود ${candidates.size} جلسة مؤقتة يملكها Toolbox. " +
+                "يمكنك إعادة ربطها دون إنشاء Shell بديلة.\n\n" + details)
+            .setPositiveButton("استعادة الجلسات") { _, _ ->
+                candidates.forEach { item ->
+                    if (sessions.size + openingSessions >= 4) return@forEach
+                    openingSessions++
+                    openPty(bridge, item.cwd, item.persistentName, restoreOnly = true, savedLabel = item.label)
+                }
+            }
+            .setNeutralButton("جلسة جديدة") { _, _ -> createSession(TermuxCommand.TERMUX_HOME) }
+            .setNegativeButton("لاحقًا", null)
+            .show()
+    }
+
     companion object {
         private const val REQUEST_POST_NOTIFICATIONS = 4108
     }
@@ -205,6 +266,7 @@ class TerminalActivity : Activity() {
         window.navigationBarColor = Color.rgb(11, 18, 32)
         commandClient = TermuxCommandClient(this)
         localBridgeClient = TermuxLocalBridgeClient(this, commandClient)
+        transientSessionStore = TransientTerminalSessionStore(this)
         requestNotificationPermissionAndStartService()
         buildTerminalUi()
     }
@@ -493,6 +555,7 @@ class TerminalActivity : Activity() {
                 ?.takeIf { it.isNotBlank() }
                 ?: ("جلسة " + (sessionNames.size + openingSessions + 1))
         )
+        transientSessionStore.put(TransientTerminalSession(pending.persistentName, pending.cwd, pending.label, System.currentTimeMillis()))
         openingSessions++
 
         val currentEndpoint = endpoint
@@ -694,6 +757,7 @@ class TerminalActivity : Activity() {
                 val label = nameInput.text.toString().trim().take(40)
                     .ifBlank { sessionNames[id] ?: "جلسة محفوظة" }
                 saveSessionMetadata(persistent, cwd, label)
+                transientSessionStore.remove(persistent)
                 sessionNames[id] = label
                 renderTabs()
                 dialog.dismiss()
@@ -736,6 +800,7 @@ class TerminalActivity : Activity() {
                     captureEnabledSessions.remove(id)
                     renderedOutputSequences.remove(id)
                     removeSavedSession(persistentName)
+                    transientSessionStore.remove(persistentName)
                     if (nanoSessionId == id) {
                         nanoSessionId = null
                         nanoSavePending = false
