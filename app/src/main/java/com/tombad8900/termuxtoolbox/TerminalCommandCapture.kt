@@ -249,8 +249,9 @@ internal class TerminalCommandCapture(private val file: File) {
                 }
 
                 '(', ')', '*', '+', '-', '.', '/' -> {
-                    // Character-set designation / single-shift selector.
-                    index = (index + 2).coerceAtMost(value.length)
+                    // Character-set designation: ESC, intermediate, and final byte.
+                    // Consume all three; leaving the final byte leaks "B" into cleaned output.
+                    index = (index + 3).coerceAtMost(value.length)
                 }
 
                 else -> {
