@@ -84,7 +84,7 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 ## Quick Tools
 - Quick Tools is an isolated Python plugin host under `app/src/main/assets/quicktools`; do not modify terminal/PTy/background bridge files while working on it.
 - Offline bundle integrity is defined by `manifest.json`; every packaged Python asset must be listed with its exact SHA-256. Keep the manifest version synchronized with `QuickToolsInstaller` and `QuickToolsActivity`.
-- `QuickToolsBundleProvider` explicitly enumerates bundle assets. When adding a packaged file, update both the manifest and provider ZIP stream.
+- `QuickToolsBundleArchive` explicitly enumerates bundle assets. When adding a packaged file, update both the manifest and archive asset list.
 - Built-in plugins live in Termux `tools/builtin`; user plugins live in `tools/user`. Bundle updates replace only `builtin` and must preserve `user`.
 - Never permit user-plugin management to overwrite/delete/disable built-in plugin files. Back up user code before replacement or deletion; validate syntax/metadata before activation.
 - Plugin validation is not a sandbox. User plugin code executes with Termux user permissions; UI must warn users to run trusted code only.
