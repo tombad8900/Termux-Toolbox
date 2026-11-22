@@ -26,10 +26,59 @@ internal data class TerminalSessionInfo(
     val captureEnabled: Boolean
 )
 
+internal data class TerminalOutputSnapshot(val base64: String, val sequence: Long)
+
 internal interface TerminalSessionListener {
-    fun onTerminalOutput(sessionId: String, data: String)
+    fun onTerminalOutput(sessionId: String, data: String, sequence: Long)
     fun onTerminalExit(info: TerminalSessionInfo, exitCode: Int)
     fun onTerminalError(message: String)
+}
+
+/** Keeps a bounded byte-exact tail of PTY output for rebuilding the terminal view. */
+private class TerminalOutputHistory(private val maxBytes: Int = 256 * 1024) {
+    private val chunks = java.util.ArrayDeque<ByteArray>()
+    private var byteCount = 0
+    private var sequence = 0L
+
+    @Synchronized
+    fun append(encoded: String): Long {
+        sequence++
+        val bytes = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull()
+            ?: return sequence
+        if (bytes.isEmpty()) return sequence
+        if (bytes.size >= maxBytes) {
+            chunks.clear()
+            val tail = bytes.copyOfRange(bytes.size - maxBytes, bytes.size)
+            chunks.addLast(tail)
+            byteCount = tail.size
+            return sequence
+        }
+        chunks.addLast(bytes)
+        byteCount += bytes.size
+        while (byteCount > maxBytes && chunks.isNotEmpty()) {
+            val first = chunks.removeFirst()
+            val excess = byteCount - maxBytes
+            if (first.size <= excess) {
+                byteCount -= first.size
+            } else {
+                val retained = first.copyOfRange(excess, first.size)
+                chunks.addFirst(retained)
+                byteCount -= excess
+            }
+        }
+        return sequence
+    }
+
+    @Synchronized
+    fun snapshot(): TerminalOutputSnapshot {
+        val bytes = ByteArray(byteCount)
+        var offset = 0
+        for (chunk in chunks) {
+            System.arraycopy(chunk, 0, bytes, offset, chunk.size)
+            offset += chunk.size
+        }
+        return TerminalOutputSnapshot(Base64.encodeToString(bytes, Base64.NO_WRAP), sequence)
+    }
 }
 
 /**
@@ -44,7 +93,8 @@ class TerminalKeepAliveService : Service() {
     private data class OwnedSession(
         val info: TerminalSessionInfo,
         val pty: TermuxPtySession,
-        val capture: TerminalCommandCapture?
+        val capture: TerminalCommandCapture?,
+        val outputHistory: TerminalOutputHistory
     )
 
     private val binder = LocalBinder()
@@ -97,7 +147,13 @@ class TerminalKeepAliveService : Service() {
                     cwd = cwd,
                     persistentName = persistentName,
                     restoreOnly = restoreOnly,
-                    onOutput = { id, data -> listener?.onTerminalOutput(id, data) },
+                    onOutput = { id, data ->
+                        val owned = sessions[id]
+                        if (owned != null) {
+                            val sequence = owned.outputHistory.append(data)
+                            listener?.onTerminalOutput(id, data, sequence)
+                        }
+                    },
                     onCapture = { id, data ->
                         sessions[id]?.capture?.let { capture ->
                             runCatching {
@@ -128,7 +184,12 @@ class TerminalKeepAliveService : Service() {
                 val capture = if (pty.captureEnabled) {
                     TerminalCommandCapture(File(cacheDir, "terminal-command-${pty.sessionId}.txt"))
                 } else null
-                sessions[pty.sessionId] = OwnedSession(info, pty, capture)
+                sessions[pty.sessionId] = OwnedSession(
+                    info = info,
+                    pty = pty,
+                    capture = capture,
+                    outputHistory = TerminalOutputHistory()
+                )
                 pty.startReader()
                 mainHandler.post { callback(info, null) }
             } catch (error: Exception) {
@@ -157,6 +218,9 @@ class TerminalKeepAliveService : Service() {
 
     internal fun readLatestOutput(sessionId: String): String? =
         sessions[sessionId]?.capture?.readLatestText()
+
+    internal fun outputSnapshot(sessionId: String): TerminalOutputSnapshot? =
+        sessions[sessionId]?.outputHistory?.snapshot()
 
     internal fun destroyPersistentSession(
         persistentName: String,
