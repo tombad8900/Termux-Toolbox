@@ -4,6 +4,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
+import android.util.Log
 
 /** Captures only bytes between private Bash OSC markers, across PTY frame boundaries. */
 internal class TerminalCommandCapture(private val file: File) {
@@ -13,6 +14,10 @@ internal class TerminalCommandCapture(private val file: File) {
     private var active = false
     private var batchMode = false
     private var batchHasOutput = false
+
+    private fun trace(message: String) {
+        Log.d("TBX_CAPTURE", "${System.currentTimeMillis()} file=${file.name} thread=${Thread.currentThread().name} $message")
+    }
 
     private val startMarker = byteArrayOf(
         0x1B, 0x5D, 0x37, 0x37, 0x37, 0x3B, 0x74, 0x62,
@@ -32,9 +37,11 @@ internal class TerminalCommandCapture(private val file: File) {
         // xterm may deliver the pasted block first and its final Enter as a
         // separate CR-only onData event. That terminator belongs to the same
         // paste and must not cancel batch capture before the final command runs.
+        val nextBatchMode = hasLineBreak && nonEmptyLines >= 2
+        trace("noteInput bytes=${bytes.size} lineBreak=$hasLineBreak nonEmptyLines=$nonEmptyLines active=$active batchMode=$batchMode nextBatchMode=$nextBatchMode batchHasOutput=$batchHasOutput")
         if (nonEmptyLines == 0) return@synchronized
 
-        batchMode = hasLineBreak && nonEmptyLines >= 2
+        batchMode = nextBatchMode
         batchHasOutput = false
         if (batchMode) resetForBatch()
     }
@@ -47,6 +54,7 @@ internal class TerminalCommandCapture(private val file: File) {
      */
     private fun resetForBatch() {
         val resumeCapture = active
+        trace("resetForBatch begin active=$active batchMode=$batchMode batchHasOutput=$batchHasOutput fileLength=${file.length()}")
         try { output?.flush() } catch (_: Exception) {}
         try { output?.close() } catch (_: Exception) {}
         output = null
@@ -58,9 +66,11 @@ internal class TerminalCommandCapture(private val file: File) {
         if (resumeCapture) {
             output = BufferedOutputStream(FileOutputStream(file, true))
         }
+        trace("resetForBatch end resumed=$resumeCapture fileLength=${file.length()}")
     }
 
     fun accept(bytes: ByteArray) = synchronized(lock) {
+        trace("accept bytes=${bytes.size} pendingBefore=${pending.size} active=$active batchMode=$batchMode batchHasOutput=$batchHasOutput fileLength=${file.length()}")
         for (byte in bytes) {
             pending.add(byte)
             drainPending()
@@ -72,10 +82,12 @@ internal class TerminalCommandCapture(private val file: File) {
             when {
                 startsWith(pending, startMarker) -> {
                     repeat(startMarker.size) { pending.removeAt(0) }
+                    trace("marker START activeBefore=$active batchMode=$batchMode batchHasOutput=$batchHasOutput pending=${pending.size}")
                     if (!active) beginCapture()
                 }
                 startsWith(pending, endMarker) -> {
                     repeat(endMarker.size) { pending.removeAt(0) }
+                    trace("marker END activeBefore=$active batchMode=$batchMode batchHasOutput=$batchHasOutput pending=${pending.size}")
                     finishCapture()
                 }
                 isPrefixOf(pending, startMarker) || isPrefixOf(pending, endMarker) -> return
@@ -114,6 +126,7 @@ internal class TerminalCommandCapture(private val file: File) {
             }
         }
         active = true
+        trace("beginCapture append=$append batchMode=$batchMode batchHasOutput=$batchHasOutput fileLength=${file.length()}")
     }
 
     private fun finishCapture() {
@@ -125,6 +138,7 @@ internal class TerminalCommandCapture(private val file: File) {
         if (wasActive && batchMode && file.isFile && file.length() > 0L) {
             batchHasOutput = true
         }
+        trace("finishCapture wasActive=$wasActive batchMode=$batchMode batchHasOutput=$batchHasOutput fileLength=${if (file.isFile) file.length() else -1L}")
     }
 
     fun readLatestText(): String = synchronized(lock) {
