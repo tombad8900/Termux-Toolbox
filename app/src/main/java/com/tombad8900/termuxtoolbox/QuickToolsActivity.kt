@@ -178,7 +178,11 @@ class QuickToolsActivity : Activity() {
         }
         root.addView(input, LinearLayout.LayoutParams(-1, dp(180)).apply { topMargin = dp(6) })
         runButton = actionButton("تشغيل الأداة") { runTool() }
+        runButton.isEnabled = !tool.filename.endsWith(".disabled")
         root.addView(runButton, top(10))
+        if (tool.filename.endsWith(".disabled")) {
+            root.addView(label("هذه الإضافة معطّلة. فعّلها من قائمة الإدارة قبل التشغيل.", 12, false), top(5))
+        }
         saveButton = actionButton("حفظ النتيجة في ملف") { saveResult() }.apply { isEnabled = false }
         root.addView(saveButton, top(5))
         root.addView(label("النتيجة", 14, true), top(16))
