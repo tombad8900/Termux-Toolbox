@@ -129,3 +129,12 @@
 - أضيفت اختبارات regression للـ round-trip وJSON/CSV إلى M3U، لكنها لم تُشغّل بعد. يلزم تشغيل python -m py_compile وscripts/test-quicktools.py ثم Gradle build على Termux.
 - لا تستخدم APK الذي بُني قبل هذه التغييرات.
 - طلب الواجهة التالي لم يُنفذ بعد: شبكة بطاقات مع بحث وتصنيفات، شاشة مستقلة للأداة، وإدارة إضافات تشمل الإضافة اليدوية الحالية ونسخ/استبدال الكود مع backup وفحص، والتعطيل/الحذف مع حماية الأدوات الأصلية. لا تخلط builtin مع user plugins ولا تعدّل ملفات الطرفية أو الجسر.
+
+## 2026-11-23 — Quick Tools UI and plugin manager handoff
+- واجهة المكتبة أصبحت بطاقات مع بحث وتصنيفات، وتفتح شاشة مستقلة لكل أداة.
+- أضيف محرر إضافة يدوية، نسخ ومشاركة الكود، وعمليات الحفظ والاستبدال والنسخ الاحتياطي والتعطيل والتفعيل والحذف والاستعادة عبر tool_manager.py.
+- إصدار الحزمة الحالي 4؛ أضيف tool_manager.py إلى ZIP provider وmanifest، مع تحديث الإصدار في Installer وQuickToolsActivity.
+- مدير الإضافات لا يستبدل ملفات builtin ولا يسمح بحذفها. مجلد user منفصل، وتبقى الإضافات اليدوية خارج تحديث الحزمة.
+- فحص الكود static syntax/metadata وليس sandbox؛ لا تشغّل إلا إضافات موثوقة لأنها تعمل بصلاحيات Termux.
+- الاختبارات الجديدة موجودة في scripts/test-quicktools.py، ولم تُشغّل بعد. لم يُنفذ Gradle compile/build أو اختبار جهاز بعد آخر تغييرات Kotlin/Provider.
+- الخطوة التالية: مزامنة الفرع على Termux، تشغيل py_compile واختبار quicktools، ثم compileDebugKotlin/assembleDebug. إذا فشل أي فحص، أصلح المصدر قبل تثبيت APK.
