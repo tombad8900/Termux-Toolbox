@@ -35,10 +35,10 @@ SESSIONS_LOCK = threading.Lock()
 PROMPT_CAPTURE_HOOK = (
     "__tbx_status=$?; "
     "__tbx_prompt_hook(){ local __tbx_rc=$__tbx_status; "
-    "if [[ ${__tbx_capture_active:-0} == 1 ]]; then printf '\\033]777;tbx;end\\007'; fi; "
+    "if [[ ${__tbx_capture_active:-0} == 1 ]]; then printf '\033]777;tbx;end\007'; fi; "
     "__tbx_capture_active=1; "
     "if [[ ${__tbx_ps0_saved+x} != x ]]; then __tbx_ps0_saved=${PS0-}; fi; "
-    "PS0=\"${__tbx_ps0_saved}\"$'\\033]777;tbx;start\\007'; "
+    "PS0=\"${__tbx_ps0_saved}\"$'\033]777;tbx;start\007'; "
     "return \"$__tbx_rc\"; }; __tbx_prompt_hook"
 )
 
