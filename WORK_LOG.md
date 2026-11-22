@@ -644,3 +644,8 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - تمت مراجعة اتساق الحزمة: manifest version 4، Installer version 4، Activity install version 4، ووجود tool_manager.py في Provider ZIP. جميع ملفات Python الستة مدرجة في manifest.
 - تم التحقق حسابيًا من تطابق SHA-256 لكل أصل Python مع manifest بعد آخر تحديث.
 - لم يتم تشغيل Python regression أو Kotlin/Gradle compile؛ التحقق البرمجي على Termux ما زال إلزاميًا قبل APK.
+
+## 2026-11-23 — Quick Tools Kotlin compile correction
+- أصلح خطأ ترجمة `QuickToolsActivity`: استبدال تعيين `singleLine` كخاصية باستدعاء `setSingleLine(true)` على `EditText` في حقل البحث.
+- هذا تصحيح توافق Kotlin/Android API محدود؛ لا يغيّر سلوك الأدوات أو نقل البيانات.
+- يلزم إعادة تشغيل `:app:compileDebugKotlin` ثم بناء APK على Termux؛ لم يُثبت نجاح البناء بعد.
