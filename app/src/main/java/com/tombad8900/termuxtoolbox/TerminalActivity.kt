@@ -737,6 +737,24 @@ class TerminalActivity : Activity() {
                     .setNegativeButton("إلغاء", null)
                     .setPositiveButton("إزالة") { _, _ ->
                         removeSavedSession(item.name)
+                        val openedId = sessionPersistentNames.entries.firstOrNull {
+                            it.value == item.name
+                        }?.key
+                        if (openedId != null) {
+                            val openedCwd = sessionDirectories[openedId]
+                            if (openedCwd != null) {
+                                val restoredToTransient = transientSessionStore.put(
+                                    TransientTerminalSession(
+                                        item.name, openedCwd,
+                                        sessionNames[openedId] ?: item.label,
+                                        System.currentTimeMillis()
+                                    )
+                                )
+                                if (!restoredToTransient) {
+                                    showStatus("أُزيل الاسم من القائمة، لكن تعذر تسجيل الجلسة المفتوحة للتعافي.")
+                                }
+                            }
+                        }
                         showStatus("أُزيلت من القائمة. جلسة tmux لم تُحذف.")
                         dialog.dismiss()
                     }
