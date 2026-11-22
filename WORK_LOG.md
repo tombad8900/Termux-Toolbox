@@ -468,3 +468,4 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - الملفات: termux-local-bridge.py، TermuxPtySession.kt، TerminalActivity.kt، AGENTS.md.
 - Commits: 3b54b26، f99cc0a، 6c71bbd، 4c0f1dd، f756a5d، 56f278e، 319f45c.
 - الحالة: تنفيذ مصدر أولي فقط. لم يتم تشغيل py_compile أو اختبارات tmux/PTY أو بناء Android أو اختبار جهاز. يلزم التحقق من صياغة Python، ترتيب OSC داخل pipe-pane، استعادة الجلسة، خروج TUI، ودفعات الإخراج الكبيرة قبل اعتبار الإصلاح مكتملًا.
+- متابعة تنفيذ: إضافة حماية لتنظيف FIFO/قناة الالتقاط عند أخطاء tmux، وتحديد اتجاه pipe-pane صراحةً كخرج pane فقط. Commit: 5ba607e. ما زال التحقق التنفيذي والبناء واختبار الجهاز معلقًا.
