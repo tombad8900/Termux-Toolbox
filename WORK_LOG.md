@@ -608,3 +608,12 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - لم يُنفذ Gradle build، ولم يُختبر ContentProvider أو `content read/write` على الجهاز. لا يوجد APK نهائي بعد.
 - الفرع: `feature/quick-tools-20261123`.
 - الخطوة التالية: مزامنة الفرع في Termux، تشغيل `py_compile` واختبار Quick Tools، ثم Gradle build واختبار نقل Provider على الهاتف. لا تُعلن الميزة مكتملة قبل نجاح هذه الخطوات.
+
+
+## 2026-11-23 — Quick Tools source audit corrections
+- تدقيق واجهات Kotlin أكد أن `TermuxCommandClient.execute(TermuxCommand, callback)` والأنواع المستخدمة موجودة بالفعل؛ لا حاجة إلى تغيير بوابة RUN_COMMAND.
+- إصلاح استيفاء متغيرات Kotlin داخل نص Installer: أصبحت مسارات الأرشيف وURI وجهة التثبيت قيمًا ثابتة موثوقة داخل الأمر بدل مراجع Shell غير المعرفة.
+- إصلاح خطأ نقل النتائج: أصبح runner يعيد exit code صفريًا بعد إرسال نتيجة JSON حتى لا يؤدي فشل أداة منظم إلى قطع pipeline وفقد النتيجة.
+- إصلاح فحص regression الذي كان يتعامل مع كائن JSON كما لو كان CompletedProcess، وتصحيح بيانات newline وإضافة اختبار إخفاء بيانات الاعتماد في Link Checker.
+- تشديد إخفاء الروابط في Link Checker لإزالة userinfo والمسار والاستعلام وfragment من المخرجات.
+- تحديث SHA-256 للملفات المعدلة في manifest. لم يُشغّل Python أو Gradle على Termux بعد؛ هذه إصلاحات مصدرية فقط وليست إثبات بناء أو نقل Provider.
