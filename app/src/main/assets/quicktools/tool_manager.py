@@ -78,6 +78,8 @@ def main():
         code = sys.stdin.read()
         validate(code, tool_id)
         backup(path)
+        if disabled.exists():
+            backup(disabled, tool_id)
         fd, temporary = tempfile.mkstemp(prefix=".plugin-", suffix=".py", dir=str(USER))
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
