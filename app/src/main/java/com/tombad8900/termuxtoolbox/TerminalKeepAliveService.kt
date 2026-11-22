@@ -37,8 +37,8 @@ class TerminalKeepAliveService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    @Suppress("DEPRECATION")
     override fun onDestroy() {
-        @Suppress("DEPRECATION")
         stopForeground(true)
         super.onDestroy()
     }
