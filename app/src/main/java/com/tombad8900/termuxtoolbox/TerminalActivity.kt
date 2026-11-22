@@ -834,6 +834,22 @@ class TerminalActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun copyDiagnosticText(sessionId: String, text: String) {
+            if (text.isBlank() || text.length > 100_000) {
+                mainHandler.post { showStatus("تقرير التشخيص فارغ أو كبير جدًا.") }
+                return
+            }
+            mainHandler.post {
+                if (destroyed || !sessions.containsKey(sessionId)) return@post
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(
+                    ClipData.newPlainText("Termux Toolbox input diagnostics", text)
+                )
+                showStatus("تم نسخ تقرير تشخيص الإدخال. الصقه هنا.")
+            }
+        }
+
+        @JavascriptInterface
         fun requestKeyboard() {
             mainHandler.post {
                 if (destroyed || !::terminalWeb.isInitialized) return@post
