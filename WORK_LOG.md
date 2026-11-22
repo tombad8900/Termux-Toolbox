@@ -671,3 +671,9 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - أزيل Provider من AndroidManifest وحُذف ملف `QuickToolsBundleProvider.kt`. لم تُمس ملفات الطرفية أو الجسر المحلي.
 - تحقق ساكن في بيئة المراجعة: اجتاز نص عميل Python ونص Installer اختبار syntax؛ نجح اختبار loopback end-to-end لمدخل UTF-8 ومخرجي stdout/stderr؛ نجح اختبار تثبيت ZIP تجريبي مع التحقق من hash والحفاظ على ملف موجود داخل `tools/user`.
 - **المتبقي:** لم يُشغّل Gradle بعد هذه التغييرات ولم يُختبر اتصال Termux الحقيقي على الهاتف. نتيجة `BUILD SUCCESSFUL` التي أرسلها المستخدم كانت للبناء السابق قبل هذا التعديل، ولا تثبت هذا الإصلاح. يلزم py_compile واختبار Quick Tools ثم assembleDebug على Termux، وبعد تثبيت APK اختبار فحص رابط IPTV ورابط عادي ثم حفظ نتيجة.
+
+### مراجعة إضافية لقناة socket
+- تأكدت أن أوامر Python الفرعية تُنفذ عبر مسار مفسّر Termux الكامل، وليس بمحاولة تنفيذ ملفات `.py` مباشرة.
+- حُصرت محاولات المصادقة غير الصحيحة في ثلاث محاولات، مع مهلة قصيرة لرمز المصادقة، لمنع اتصال محلي غير موثّق من استهلاك القناة بسهولة.
+- اجتاز Python installer syntax واختبار تثبيت ZIP تجريبي مع الحفاظ على محتوى `tools/user` بعد إضافة فحص مسار builtin. اجتاز اختبار المحاكاة نقل UTF-8 واستقبال stdout/stderr.
+- لا يزال Gradle وAndroid/Termux device test معلقين؛ لا تُعتبر المشكلة محلولة نهائيًا قبل اختباره على الجهاز.
