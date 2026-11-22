@@ -125,13 +125,14 @@ class TermuxLocalBridgeClient(
 
     private companion object {
         val BOOTSTRAP_SCRIPT = """
-import base64, gzip, json, os, pathlib, secrets, socket, subprocess, sys, time
+import base64, gzip, hashlib, json, os, pathlib, secrets, signal, socket, subprocess, sys, time
 root = pathlib.Path.home() / ".cache" / "termux-toolbox"
 root.mkdir(parents=True, exist_ok=True)
 server = root / "local-bridge.py"
 state = root / "local-bridge.json"
 log_path = root / "local-bridge.log"
 payload = gzip.decompress(base64.b64decode(sys.argv[1]))
+server_sha256 = hashlib.sha256(payload).hexdigest()
 temporary = root / ".local-bridge.py.tmp"
 temporary.write_bytes(payload)
 os.chmod(str(temporary), 0o600)
@@ -167,8 +168,23 @@ if state.exists():
     try:
         current = json.loads(state.read_text())
         if probe(current["port"], current["token"]):
-            print("TBX_BRIDGE_ENDPOINT=" + json.dumps(current, separators=(",", ":")))
-            raise SystemExit(0)
+            if current.get("server_sha256") == server_sha256:
+                print("TBX_BRIDGE_ENDPOINT=" + json.dumps(current, separators=(",", ":")))
+                raise SystemExit(0)
+            # Restart only the recorded process when its command line proves
+            # it is this bridge instance; tmux sessions are owned separately.
+            pid = int(current.get("pid", 0))
+            cmdline_path = pathlib.Path("/proc") / str(pid) / "cmdline"
+            cmdline = cmdline_path.read_bytes().replace(b"\x00", b" ").decode(errors="replace") if pid > 1 and cmdline_path.exists() else ""
+            if str(server) in cmdline and str(current["port"]) in cmdline:
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                for _ in range(30):
+                    if not probe(current["port"], current["token"]):
+                        break
+                    time.sleep(0.1)
     except SystemExit:
         raise
     except Exception:
@@ -184,7 +200,7 @@ with log_path.open("ab") as log_file:
         stdin=subprocess.DEVNULL, stdout=log_file, stderr=subprocess.STDOUT,
         start_new_session=True, close_fds=True
     )
-endpoint = {"port": port, "token": token, "pid": process.pid}
+endpoint = {"port": port, "token": token, "pid": process.pid, "server_sha256": server_sha256}
 for _ in range(70):
     if process.poll() is not None:
         tail = log_path.read_text(errors="replace")[-1200:] if log_path.exists() else ""
