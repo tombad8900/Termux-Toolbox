@@ -79,7 +79,7 @@ class Client:
         assert item.get("status") == "OWNED_SESSIONS", item
         return item.get("sessions", [])
 
-    def create(self, cwd):
+    def create(self, cwd, restore_only=False):
         self.send({
             "action": "create",
             "cwd": cwd,
@@ -87,6 +87,7 @@ class Client:
             "cols": 80,
             "profile": False,
             "persistent_name": NAME,
+            "restore_only": restore_only,
         })
         item = self.wait_status("CREATED")
         assert item.get("persistent") is True, item
@@ -211,6 +212,39 @@ try:
             time.sleep(0.1)
     assert first is not None, "bridge startup timeout"
 
+    # restore_only must reject both unowned and missing sessions without
+    # creating, attaching to, or deleting either target.
+    first.send({
+        "action": "create", "cwd": os.path.expanduser("~"),
+        "rows": 24, "cols": 80, "profile": False,
+        "persistent_name": UNOWNED_NAME, "restore_only": True,
+    })
+    unowned_restore = first.recv()
+    assert unowned_restore.get("status") == "ERROR", unowned_restore
+    assert "not owned by Termux Toolbox" in unowned_restore.get("message", ""), unowned_restore
+    unowned_check = subprocess.run(
+        [TMUX, "has-session", "-t", "=" + UNOWNED_NAME],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5
+    )
+    assert unowned_check.returncode == 0, "restore_only altered an unowned session"
+    print("RESTORE_ONLY_REFUSES_UNOWNED_SESSION_OK")
+
+    missing_name = "tbx_missing_" + uuid.uuid4().hex[:10]
+    first.send({
+        "action": "create", "cwd": os.path.expanduser("~"),
+        "rows": 24, "cols": 80, "profile": False,
+        "persistent_name": missing_name, "restore_only": True,
+    })
+    missing_restore = first.recv()
+    assert missing_restore.get("status") == "ERROR", missing_restore
+    assert "restore refused" in missing_restore.get("message", ""), missing_restore
+    missing_check = subprocess.run(
+        [TMUX, "has-session", "-t", "=" + missing_name],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5
+    )
+    assert missing_check.returncode != 0, "restore_only created a replacement session"
+    print("RESTORE_ONLY_REFUSES_MISSING_SESSION_OK")
+
     first.create(os.path.expanduser("~"))
     created = True
     first.command("export TBX_PERSIST_VALUE=survived_disconnect",
@@ -240,7 +274,7 @@ try:
     assert not any(item.get("name") == UNOWNED_NAME for item in discovered), discovered
     assert all(item.get("name", "").startswith("tbx_") for item in discovered), discovered
     print("TOOLBOX_OWNED_SESSION_DISCOVERY_OK")
-    second.create(os.path.expanduser("~"))
+    second.create(os.path.expanduser("~"), restore_only=True)
     result = second.command(
         'printf "%s" "$TBX_PERSIST_VALUE"',
         "RESTORE_CHECK_DONE",
