@@ -11,7 +11,7 @@ class QuickToolsInstaller(
         val transfer = QuickToolsBundleProvider.createBundle(context)
         val shell = """
             set -eu
-            export PATH="/system/bin:$PATH"
+            export PATH="/system/bin:\$PATH"
             mkdir -p "${TermuxCommand.TERMUX_HOME}/.cache"
             trap 'rm -f '${TermuxCommand.TERMUX_HOME}/.cache/quicktools-${transfer.id}.zip'' EXIT
             /system/bin/content read --uri '${transfer.uri}' > '${TermuxCommand.TERMUX_HOME}/.cache/quicktools-${transfer.id}.zip'
