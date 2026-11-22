@@ -379,3 +379,11 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - Root cause: the Python bridge's Bash hook over-escaped `\\033` and `\\007`, causing Bash `printf`/ANSI-C quoting to emit literal escape text instead of OSC control bytes. The hook variable names still contained `tbx`, so the shell-side presence check alone did not reveal the problem.
 - Fixed the `PROMPT_CAPTURE_HOOK` start/end marker escapes without changing the preserved PS0 content or capture protocol.
 - Validation: executed the exact corrected hook string with Bash; confirmed the emitted byte stream contains exactly one `ESC ] 777;tbx;end BEL` and one `ESC ] 777;tbx;start BEL`, with exit status 0. Android build and on-device copy test remain pending.
+
+## 2026-11-22 — Route command-capture markers through tmux passthrough
+- Updated the Bash capture hook to wrap private OSC start/end markers in tmux DCS passthrough when running inside tmux; non-tmux shells retain raw OSC markers.
+- Preserved the saved PS0 text and command exit-status handling; the start marker is emitted from PS0 expansion and the end marker from PROMPT_COMMAND.
+- Newly-created app-owned tmux panes enable `allow-passthrough on` before the PTY attaches. If enabling it fails, the newly-created session is removed and creation reports an error.
+- Changed the capture-session marker value from `1` to `2`; sessions created with the earlier raw-OSC protocol are not misidentified as compatible and must be recreated.
+- Kotlin capture parsing was left unchanged because tmux removes the DCS wrapper before forwarding the OSC markers to the PTY stream.
+- Validation still pending: Python syntax check, Bash hook behavior, real tmux passthrough, full-output capture (including the 12,000-line case), Android build, and on-device copy test. No build or device test is claimed.
