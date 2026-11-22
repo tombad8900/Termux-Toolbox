@@ -597,6 +597,35 @@ def handle_client(conn, token):
                 with SESSIONS_LOCK:
                     count = len(SESSIONS)
                 send_frame(conn, send_lock, {"status": "RUNNING", "sessions": count})
+            elif action == "list_owned":
+                try:
+                    tmux = shutil.which("tmux") or os.path.join(PREFIX, "bin", "tmux")
+                    if not os.path.isfile(tmux) or not os.access(tmux, os.X_OK):
+                        raise RuntimeError("tmux is not installed or executable")
+                    listed = subprocess.run(
+                        [tmux, "list-sessions", "-F",
+                         "#{session_name}\\t#{@termux_toolbox}\\t#{session_path}"],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE, text=True, timeout=5
+                    )
+                    if listed.returncode not in (0, 1):
+                        raise RuntimeError("could not inspect tmux sessions")
+                    owned = []
+                    for line in listed.stdout.splitlines():
+                        parts = line.split("\\t", 2)
+                        if len(parts) != 3:
+                            continue
+                        name, marker, cwd = parts
+                        if (marker == "1" and re.fullmatch(r"tbx_[A-Za-z0-9_-]{1,44}", name)
+                                and os.path.isabs(cwd)):
+                            owned.append({"name": name, "cwd": cwd})
+                    send_frame(conn, send_lock, {
+                        "status": "OWNED_SESSIONS", "sessions": owned[:MAX_SESSIONS]
+                    })
+                except Exception as exc:
+                    send_frame(conn, send_lock, {
+                        "status": "ERROR", "message": str(exc)[:300]
+                    })
             elif action == "stop":
                 send_frame(conn, send_lock, {"status": "STOPPED"})
                 STOP.set()
