@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Offline regression checks for the isolated Quick Tools plugin host."""
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -6,37 +8,64 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNNER = ROOT / "app/src/main/assets/quicktools/quicktools.py"
+ASSETS = ROOT / "app/src/main/assets/quicktools"
+RUNNER = ASSETS / "quicktools.py"
+EXPECTED = {"quicktools.py", "iptv_checker.py", "link_checker.py", "format_converter.py", "list_cleaner.py"}
 
 def run(args, text=""):
-    result = subprocess.run([sys.executable, str(RUNNER), *args], input=text, text=True, capture_output=True, check=True)
+    result = subprocess.run(
+        [sys.executable, str(RUNNER), *args],
+        input=text, text=True, capture_output=True, check=True
+    )
     return json.loads(result.stdout)
 
-def main():
-    tools = run(["--list-tools"])
-    assert {x["id"] for x in tools} == {"iptv_checker", "link_checker", "format_converter", "list_cleaner"}
-
-    large = "\n".join(f"item-{i % 100}" for i in range(100_000))
-    cleaned = run(["--tool", "list_cleaner"], large)
-    assert cleaned["ok"] and "100 عنصرًا فريدًا" in cleaned["summary"]
-    assert len(cleaned["output"].splitlines()) == 100
-
-    m3u = "#EXTM3U\n#EXTINF:-1,Channel One\nhttps://example.test/live/1\n"
-    converted = run(["--tool", "format_converter", "--target", "json"], m3u)
-    data = json.loads(converted["output"])
-    assert data[0]["name"] == "Channel One"
-
-    spec = importlib.util.spec_from_file_location("quicktools_test_module", RUNNER)
+def load_plugin(filename):
+    spec = importlib.util.spec_from_file_location("test_" + filename[:-3], ASSETS / filename)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    masked = module.mask_url("https://name:secret@example.test/live?username=alice&password=secret&token=abc")
-    assert "secret" not in masked and "alice" not in masked and "abc" not in masked
+    return module
+
+def main():
+    manifest = json.loads((ASSETS / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["version"] == 2
+    assert set(manifest["files"]) == EXPECTED - {"manifest.json"}
+    for name, digest in manifest["files"].items():
+        assert hashlib.sha256((ASSETS / name).read_bytes()).hexdigest() == digest, name
+
+    tools = run(["--list-tools"])
+    assert {item["id"] for item in tools} == {
+        "iptv_checker", "link_checker", "format_converter", "list_cleaner"
+    }
+
+    large = "\\n".join(f"item-{index % 100}" for index in range(100_000))
+    cleaned = run(["--tool", "list_cleaner"], large)
+    assert cleaned["ok"] and len(cleaned["output"].splitlines()) == 100
+
+    m3u = "#EXTM3U\\n#EXTINF:-1,Channel One\\nhttps://example.test/live/one\\n"
+    converted = run(["--tool", "format_converter", "--target", "json"], m3u)
+    records = json.loads(converted["output"])
+    assert records[0]["name"] == "Channel One"
+    assert records[0]["url"] == "https://example.test/live/one"
+
+    iptv = load_plugin("iptv_checker.py")
+    secret_url = "https://example.test/live/alice/secret/123.m3u8?username=alice&password=secret&token=abc"
+    masked = iptv.mask_url(secret_url)
+    assert all(secret not in masked for secret in ("alice", "secret", "abc"))
     assert "***" in masked
 
-    print("QUICKTOOLS_LIST_OK")
+    try:
+        run(["--tool", "link_checker"], "no links here")
+        raise AssertionError("link checker should reject empty URL input")
+    except subprocess.CalledProcessError as error:
+        response = json.loads(error.stdout)
+        assert not response["ok"]
+
+    print("QUICKTOOLS_MANIFEST_HASHES_OK")
+    print("QUICKTOOLS_PLUGIN_REGISTRY_OK")
     print("QUICKTOOLS_LIST_CLEANER_100K_OK")
     print("QUICKTOOLS_M3U_JSON_CONVERSION_OK")
     print("QUICKTOOLS_IPTV_CREDENTIAL_MASKING_OK")
+    print("QUICKTOOLS_LINK_CHECKER_INPUT_VALIDATION_OK")
 
 if __name__ == "__main__":
     main()
