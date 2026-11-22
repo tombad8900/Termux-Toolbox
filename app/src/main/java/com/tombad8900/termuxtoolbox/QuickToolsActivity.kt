@@ -58,24 +58,24 @@ class QuickToolsActivity : Activity() {
             setPadding(dp(16), dp(18), dp(16), dp(24))
             setBackgroundColor(0xFFF3F5F9.toInt())
         }
-        page.addView(text("الأدوات السريعة", 25, true, 0xFF172033), full())
-        page.addView(text("أدوات مباشرة تعمل داخل Termux", 13, false, 0xFF64748B), top(4))
-        status = text("جارٍ الاتصال بـ Termux...", 14, true, 0xFF334155)
+        page.addView(text("الأدوات السريعة", 25, true, 0xFF172033.toInt()), full())
+        page.addView(text("أدوات مباشرة تعمل داخل Termux", 13, false, 0xFF64748B.toInt()), top(4))
+        status = text("جارٍ الاتصال بـ Termux...", 14, true, 0xFF334155.toInt())
         page.addView(status, top(14))
 
-        page.addView(text("الأداة", 13, true, 0xFF334155), top(18))
+        page.addView(text("الأداة", 13, true, 0xFF334155.toInt()), top(18))
         toolSpinner = Spinner(this)
         page.addView(toolSpinner, top(4))
-        modeLabel = text("خيارات الفحص", 13, true, 0xFF334155)
+        modeLabel = text("خيارات الفحص", 13, true, 0xFF334155.toInt())
         page.addView(modeLabel, top(12))
         modeSpinner = spinner(listOf("عينة سريعة (50 رابطًا)", "فحص كامل"))
         page.addView(modeSpinner, top(4))
-        targetLabel = text("صيغة التحويل", 13, true, 0xFF334155)
+        targetLabel = text("صيغة التحويل", 13, true, 0xFF334155.toInt())
         page.addView(targetLabel, top(10))
         targetSpinner = spinner(listOf("JSON", "CSV", "TXT"))
         page.addView(targetSpinner, top(4))
 
-        page.addView(text("أدخل النص أو الروابط أو قائمة IPTV", 13, true, 0xFF334155), top(16))
+        page.addView(text("أدخل النص أو الروابط أو قائمة IPTV", 13, true, 0xFF334155.toInt()), top(16))
         input = EditText(this).apply {
             hint = "الصق المحتوى هنا..."
             textSize = 14f
@@ -92,11 +92,11 @@ class QuickToolsActivity : Activity() {
         page.addView(runButton, top(12))
         saveButton = button("حفظ النتيجة في ملف") { saveResult() }.apply { isEnabled = false }
         page.addView(saveButton, top(6))
-        page.addView(text("النتيجة", 14, true, 0xFF334155), top(18))
-        output = text("ستظهر النتيجة هنا", 13, false, 0xFF1E293B).apply {
+        page.addView(text("النتيجة", 14, true, 0xFF334155.toInt()), top(18))
+        output = text("ستظهر النتيجة هنا", 13, false, 0xFF1E293B.toInt()).apply {
             typeface = Typeface.MONOSPACE
             textDirection = View.TEXT_DIRECTION_LTR
-            textIsSelectable = true
+            setTextIsSelectable(true)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(0xFFFFFFFF.toInt())
         }
