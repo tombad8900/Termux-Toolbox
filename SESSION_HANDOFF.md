@@ -90,7 +90,7 @@
 ## Quick Tools — متابعة التنفيذ
 - الفرع الحالي: `feature/quick-tools-20261123`.
 - تمت إضافة شاشة مستقلة، Provider لنقل bundle/input/output عبر URI grants، Installer Offline، وPython runner للأدوات الأربع.
-- الحزمة الحالية: `app/src/main/assets/quicktools/manifest.json` و`quicktools.py`. بصمة SHA-256 في manifest ومتحقق منها مقابل محتوى الملف: `0bfd44f28063a3f37c6ff3e6d6c82424e8a4920348ab1c73126334ea8951cb0f`.
+- الحزمة الحالية: `app/src/main/assets/quicktools/manifest.json` و`quicktools.py`. بصمة SHA-256 في manifest ومتحقق منها مقابل محتوى الملف: `aa50ac71c331fc229389ab0b7ae8abd764fd73e92c0fccedb6380cc3ed8fbb1d`.
 - مجلدات Termux: `~/.local/share/termux-toolbox/quick-tools/tools/builtin` و`tools/user`. التحديث لا يلمس إضافات المستخدم.
 - اختبار Python المحلي نجح لمنظف 100k سطر، وتحويل M3U/JSON، واكتشاف plugin، وإخفاء بيانات الدخول. يوجد اختبار تكراري في `scripts/test-quicktools.py`.
 - **الخطوة التالية المطلوبة:** مزامنة هذا الفرع على Termux، تشغيل `python scripts/test-quicktools.py`، ثم `gradle --no-daemon :app:assembleDebug`. لا تثبّت APK قبل نجاح البناء. بعد ذلك اختبر أولًا تثبيت الحزمة وظهور الأدوات، ثم تشغيل List Cleaner على ملف صغير، ثم نقل نتيجة وحفظها. لا تختبر قتل Termux.
