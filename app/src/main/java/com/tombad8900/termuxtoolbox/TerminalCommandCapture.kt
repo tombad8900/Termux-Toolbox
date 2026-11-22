@@ -36,11 +36,27 @@ internal class TerminalCommandCapture(private val file: File) {
 
         batchMode = hasLineBreak && nonEmptyLines >= 2
         batchHasOutput = false
-        if (batchMode) {
-            finishCapture()
-            pending.clear()
-            file.parentFile?.mkdirs()
-            FileOutputStream(file, false).use { }
+        if (batchMode) resetForBatch()
+    }
+
+    /**
+     * A prompt's PS0 start marker can already have opened capture when the
+     * paste arrives. Truncate the previous result without ending that active
+     * marker interval, otherwise the first command in the pasted batch has no
+     * new PS0 marker to reopen capture and its output is lost.
+     */
+    private fun resetForBatch() {
+        val resumeCapture = active
+        try { output?.flush() } catch (_: Exception) {}
+        try { output?.close() } catch (_: Exception) {}
+        output = null
+
+        file.parentFile?.mkdirs()
+        FileOutputStream(file, false).use { }
+
+        active = resumeCapture
+        if (resumeCapture) {
+            output = BufferedOutputStream(FileOutputStream(file, true))
         }
     }
 
