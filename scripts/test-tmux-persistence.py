@@ -193,17 +193,22 @@ finally:
             except OSError:
                 pass
 
-    if unowned_created:
-        subprocess.run([TMUX, "kill-session", "-t", UNOWNED_NAME],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
-
-    if created:
-        subprocess.run(
-            [TMUX, "kill-session", "-t", NAME],
+    # Always probe both unique test names: create() may fail after tmux
+    # session creation but before returning to the caller.
+    for test_name in (NAME, UNOWNED_NAME):
+        exists = subprocess.run(
+            [TMUX, "has-session", "-t", "=" + test_name],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=5,
         )
+        if exists.returncode == 0:
+            subprocess.run(
+                [TMUX, "kill-session", "-t", "=" + test_name],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+            )
 
     if proc.poll() is None:
         proc.terminate()
