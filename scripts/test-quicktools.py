@@ -51,11 +51,15 @@ def main():
     secret_url = "https://example.test/live/alice/secret/123.m3u8?username=alice&password=secret&token=abc"
     masked = iptv.mask_url(secret_url)
     assert all(secret not in masked for secret in ("alice", "secret", "abc"))
-    assert "***" in masked\n\n    links = load_plugin("link_checker")\n    link_masked = links.mask_url("https://alice:secret@example.test/live/alice/secret?token=abc")\n    assert all(secret not in link_masked for secret in ("alice", "secret", "abc"))
+    assert "***" in masked
+
+    links = load_plugin("link_checker.py")
+    link_masked = links.mask_url("https://alice:secret@example.test/live/alice/secret?token=abc")
+    assert all(secret not in link_masked for secret in ("alice", "secret", "abc"))
 
     invalid_links = run(["--tool", "link_checker"], "no links here")
-    assert invalid_links.returncode == 0
-    assert not json.loads(invalid_links.stdout)["ok"]
+    assert not invalid_links["ok"]
+    assert "لم أجد روابط" in invalid_links["summary"]
 
     print("QUICKTOOLS_MANIFEST_HASHES_OK")
     print("QUICKTOOLS_PLUGIN_REGISTRY_OK")
