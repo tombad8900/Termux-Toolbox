@@ -259,7 +259,7 @@ class QuickToolsActivity : Activity() {
 
     private fun sendCodeToManager(action: String, id: String, code: String, callback: (JSONObject) -> Unit) {
         val transfer = QuickToolsBundleProvider.createInput(this, code.toByteArray(Charsets.UTF_8))
-        val script = "/system/bin/content read --uri '" + transfer.uri + "' | python \"" + home +
+        val script = "export PATH=\"/system/bin:$PATH\"; /system/bin/content read --uri '" + transfer.uri + "' | python \"" + home +
             "/builtin/tool_manager.py\" " + action + " " + id
         client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
             TermuxCommand.TERMUX_HOME, "فحص كود الأداة", timeoutMs = 30000L)) { result ->
@@ -355,7 +355,7 @@ class QuickToolsActivity : Activity() {
         output.text = "جارٍ المعالجة..."
         val checkMode = if (mode.selectedItemPosition == 1) "full" else "sample"
         val targetName = listOf("m3u", "json", "csv", "txt").getOrElse(target.selectedItemPosition) { "m3u" }
-        val script = "set -o pipefail; /system/bin/content read --uri '" + incoming.uri +
+        val script = "export PATH=\"/system/bin:$PATH\"; set -o pipefail; /system/bin/content read --uri '" + incoming.uri +
             "' | python \"" + home + "/builtin/quicktools.py\" --tool '" + tool.id +
             "' --timeout 8 --threads 20 --mode '" + checkMode + "' --sample-size 50 --target '" +
             targetName + "' | /system/bin/content write --uri '" + outgoing.uri + "'"
