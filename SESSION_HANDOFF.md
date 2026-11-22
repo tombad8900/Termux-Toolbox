@@ -164,3 +164,11 @@
 - سبب فشل البناء: Kotlin فسّر `$PATH` داخل string templates كمرجع Kotlin، وليس كمتغير shell.
 - عُدّل Installer وموضعا النقل/التشغيل في Activity إلى `\$PATH` داخل مصدر Kotlin لإرسال `$PATH` حرفيًا إلى shell.
 - يلزم إعادة بناء APK على Termux؛ لم يُتحقق من نجاح التجميع بعد.
+
+## 2026-11-23 — إصلاح قناة نقل Quick Tools (قيد التحقق)
+- آخر تعديل على `feature/quick-tools-20261123`: استبدال ContentProvider بنقل TCP أحادي الاستخدام على `127.0.0.1` مع token عشوائي، length-prefix وحدود حجم، وعدم كتابة المدخلات الحساسة إلى ملفات أو معاملات RUN_COMMAND.
+- installer ينقل ZIP من APK assets عبر socket، يتحقق من manifest وSHA-256، ويستبدل مجلد builtin ذريًا مع الحفاظ على user.
+- تشغيل Python وإدارة كود الإضافات يستخدمان نفس قناة socket لتمرير bytes إلى stdin واسترجاع stdout/stderr.
+- حذف `QuickToolsBundleProvider.kt` وإزالة provider من Manifest. لا تغييرات على TerminalActivity أو خدمات الطرفية أو الجسر.
+- اجتاز نص Python client وinstaller فحص syntax واختبارات mock محلية لبروتوكول socket وتثبيت ZIP تجريبي؛ **لم يُنفّذ Gradle بعد التعديل ولم يُختبر Android/Termux فعليًا**.
+- الخطوة التالية: مزامنة الفرع، ثم على Termux تشغيل `python -m py_compile app/src/main/assets/quicktools/*.py scripts/test-quicktools.py` و`python scripts/test-quicktools.py` ثم `gradle --no-daemon :app:assembleDebug`. بعد تثبيت APK اختبر تشغيل Link Checker وIPTV Checker واستلام النتيجة. لا تعتبر النقل مثبتًا قبل نجاح هذه الخطوات.
