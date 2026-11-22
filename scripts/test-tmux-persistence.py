@@ -124,6 +124,43 @@ def wait_pid_gone(pid):
         time.sleep(0.1)
     raise AssertionError("PTY client process did not terminate")
 
+def tmux_snapshot(target):
+    return subprocess.run(
+        [TMUX, "capture-pane", "-p", "-e", "-S", "-", "-t", target],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, timeout=5
+    )
+
+
+def recovery_diagnostics(stage, received=b""):
+    pane = subprocess.run(
+        [TMUX, "show-options", "-qv", "-t", NAME,
+         "@termux_toolbox_capture_pane"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, timeout=5
+    )
+    history = subprocess.run(
+        [TMUX, "show-options", "-gv", "history-limit"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, timeout=5
+    )
+    saved_pane = pane.stdout.strip()
+    direct = tmux_snapshot(saved_pane if saved_pane else "=" + NAME)
+    print("RECOVERY_DIAGNOSTIC_STAGE=" + stage)
+    print("RECOVERY_SAVED_PANE=" + repr(saved_pane))
+    print("RECOVERY_HISTORY_LIMIT=" + repr(history.stdout.strip()))
+    print("RECOVERY_DIRECT_CAPTURE_EXIT=" + str(direct.returncode))
+    print("RECOVERY_DIRECT_CAPTURE_BYTES=" + str(len(direct.stdout)))
+    print("RECOVERY_DIRECT_HAS_FIRST=" + str(b"FIRST_VALUE_SET" in direct.stdout))
+    print("RECOVERY_DIRECT_TAIL=" + repr(
+        direct.stdout[-1200:].decode("utf-8", "replace")
+    ))
+    print("RECOVERY_RECEIVED_BYTES=" + str(len(received)))
+    print("RECOVERY_RECEIVED_HAS_FIRST=" + str(b"FIRST_VALUE_SET" in received))
+    print("RECOVERY_RECEIVED_TAIL=" + repr(
+        received[-1200:].decode("utf-8", "replace")
+    ))
+
 
 assert os.path.isfile(TMUX), "tmux is not installed"
 probe = socket.socket()
@@ -161,6 +198,17 @@ try:
     created = True
     first.command("export TBX_PERSIST_VALUE=survived_disconnect",
                   "FIRST_VALUE_SET")
+    # pipe-pane capture and tmux's pane grid are asynchronous. Wait until
+    # the pane itself contains the marker before disconnecting the PTY.
+    direct_before = None
+    for _ in range(40):
+        direct_before = tmux_snapshot("=" + NAME)
+        if direct_before.returncode == 0 and b"FIRST_VALUE_SET" in direct_before.stdout:
+            break
+        time.sleep(0.1)
+    if direct_before is None or b"FIRST_VALUE_SET" not in direct_before.stdout:
+        recovery_diagnostics("before-disconnect")
+        raise AssertionError("FIRST_VALUE_SET never reached tmux pane history")
     old_pid = first.pid
 
     first.sock.close()
@@ -180,7 +228,12 @@ try:
         "RESTORE_CHECK_DONE",
     )
     assert b"survived_disconnect" in result, repr(result[-500:])
-    assert b"FIRST_VALUE_SET" in second.replayed_output, repr(second.replayed_output[-2000:])
+    if b"FIRST_VALUE_SET" not in second.replayed_output:
+        recovery_diagnostics("after-reattach", second.replayed_output)
+        raise AssertionError(
+            "tmux pane history contained FIRST_VALUE_SET before detach, "
+            "but bridge replay did not deliver it"
+        )
     print("TMUX_SHELL_STATE_RESTORED_OK")
     print("TMUX_SCROLLBACK_REPLAY_OK")
 
