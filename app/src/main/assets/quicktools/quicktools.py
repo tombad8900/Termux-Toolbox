@@ -45,7 +45,7 @@ def main():
     parser.add_argument("--threads", type=int, default=20)
     parser.add_argument("--mode", choices=("sample", "full"), default="sample")
     parser.add_argument("--sample-size", type=int, default=50)
-    parser.add_argument("--target", choices=("json", "csv", "txt"), default="json")
+    parser.add_argument("--target", choices=("m3u", "json", "csv", "txt"), default="m3u")
     args = parser.parse_args()
     plugins = load_plugins()
     if args.list_tools:
