@@ -9,9 +9,10 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
+import java.util.Collections
 import java.util.UUID
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -19,9 +20,18 @@ import java.util.zip.ZipOutputStream
 data class QuickToolsTransfer(val id: String, val uri: Uri)
 
 private object QuickToolsTransfers {
+    private class OutputTransfer {
+        private val ready = CountDownLatch(1)
+        @Volatile var data: ByteArray? = null
+        fun complete(value: ByteArray) { data = value; ready.countDown() }
+        fun fail() { ready.countDown() }
+        fun await(timeoutMs: Long): ByteArray? = try {
+            if (ready.await(timeoutMs, TimeUnit.MILLISECONDS)) data else null
+        } catch (_: InterruptedException) { Thread.currentThread().interrupt(); null }
+    }
     private val inputs = ConcurrentHashMap<String, ByteArray>()
-    private val outputs = ConcurrentHashMap<String, CompletableFuture<ByteArray>>()
-    private val bundles = ConcurrentHashMap.newKeySet<String>()
+    private val outputs = ConcurrentHashMap<String, OutputTransfer>()
+    private val bundles = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private fun newId() = UUID.randomUUID().toString().replace("-", "")
 
     fun bundle(context: Context): QuickToolsTransfer {
@@ -40,14 +50,12 @@ private object QuickToolsTransfers {
     }
     fun output(context: Context): QuickToolsTransfer {
         val id = newId()
-        outputs[id] = CompletableFuture()
+        outputs[id] = OutputTransfer()
         val uri = Uri.parse("content://${QuickToolsBundleProvider.AUTHORITY}/output/$id")
         context.grantUriPermission("com.termux", uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         return Transfer(id, uri)
     }
-    fun await(id: String, timeoutMs: Long) = try {
-        outputs[id]?.get(timeoutMs, TimeUnit.MILLISECONDS)
-    } catch (_: Exception) { null }
+    fun await(id: String, timeoutMs: Long) = outputs[id]?.await(timeoutMs)
     fun removeBundle(id: String) { bundles.remove(id) }
     fun removeInput(id: String) { inputs.remove(id) }
     fun removeOutput(id: String) { outputs.remove(id) }
@@ -89,7 +97,7 @@ private object QuickToolsTransfers {
                         val buffer = ByteArrayOutputStream()
                         ParcelFileDescriptor.AutoCloseInputStream(readEnd).use { it.copyTo(buffer) }
                         future.complete(buffer.toByteArray())
-                    } catch (error: Exception) { future.completeExceptionally(error) }
+                    } catch (error: Exception) { future.fail() }
                 }, "quicktools-output").start()
                 writeEnd
             }
