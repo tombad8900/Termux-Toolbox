@@ -32,21 +32,29 @@ class QuickToolsInstaller(
                 os.chmod(tools, 0o700)
                 os.chmod(user, 0o700)
                 with zipfile.ZipFile(archive, "r") as z:
-                    allowed = {"manifest.json", "quicktools.py"}
                     infos = z.infolist()
-                    if len(infos) != 2 or {i.filename for i in infos} != allowed:
+                    names = {item.filename for item in infos}
+                    if len(names) != len(infos) or "manifest.json" not in names:
                         raise ValueError("Unexpected bundle contents")
                     manifest = json.loads(z.read("manifest.json").decode("utf-8"))
-                    expected = "a4e6c1f7e110ebc3ed1c84280a01f9df9c5cc7415ec9bd589335243ac1ecf01e"
-                    if manifest.get("version") != 1 or manifest.get("files") != {"quicktools.py": expected}:
+                    files = manifest.get("files")
+                    if manifest.get("version") != 2 or not isinstance(files, dict) or not files:
                         raise ValueError("Bundle manifest mismatch")
-                    data = z.read("quicktools.py")
-                    if hashlib.sha256(data).hexdigest() != expected:
-                        raise ValueError("Bundle hash mismatch")
+                    if names != set(files) | {"manifest.json"}:
+                        raise ValueError("Bundle file list mismatch")
                     os.mkdir(stage, 0o700)
-                    with open(os.path.join(stage, "quicktools.py"), "xb") as f:
-                        f.write(data)
-                    os.chmod(os.path.join(stage, "quicktools.py"), 0o600)
+                    for name, expected in files.items():
+                        if not isinstance(name, str) or not name.endswith(".py") or "/" in name or "\\" in name:
+                            raise ValueError("Unsafe bundle filename")
+                        if not isinstance(expected, str) or len(expected) != 64:
+                            raise ValueError("Invalid file hash")
+                        data = z.read(name)
+                        if hashlib.sha256(data).hexdigest() != expected:
+                            raise ValueError("Bundle hash mismatch: " + name)
+                        target = os.path.join(stage, name)
+                        with open(target, "xb") as f:
+                            f.write(data)
+                        os.chmod(target, 0o600)
                 if os.path.exists(builtin):
                     os.replace(builtin, backup)
                     moved = True
