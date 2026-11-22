@@ -27,7 +27,7 @@ def load_plugin(filename):
 
 def main():
     manifest = json.loads((ASSETS / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == 2
+    assert manifest["version"] == 3
     assert set(manifest["files"]) == EXPECTED - {"manifest.json"}
     for name, digest in manifest["files"].items():
         assert hashlib.sha256((ASSETS / name).read_bytes()).hexdigest() == digest, name
