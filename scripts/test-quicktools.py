@@ -37,11 +37,11 @@ def main():
         "iptv_checker", "link_checker", "format_converter", "list_cleaner"
     }
 
-    large = "\\n".join(f"item-{index % 100}" for index in range(100_000))
+    large = "\n".join(f"item-{index % 100}" for index in range(100_000))
     cleaned = run(["--tool", "list_cleaner"], large)
     assert cleaned["ok"] and len(cleaned["output"].splitlines()) == 100
 
-    m3u = "#EXTM3U\\n#EXTINF:-1,Channel One\\nhttps://example.test/live/one\\n"
+    m3u = "#EXTM3U\n#EXTINF:-1,Channel One\nhttps://example.test/live/one\n"
     converted = run(["--tool", "format_converter", "--target", "json"], m3u)
     records = json.loads(converted["output"])
     assert records[0]["name"] == "Channel One"
@@ -51,7 +51,7 @@ def main():
     secret_url = "https://example.test/live/alice/secret/123.m3u8?username=alice&password=secret&token=abc"
     masked = iptv.mask_url(secret_url)
     assert all(secret not in masked for secret in ("alice", "secret", "abc"))
-    assert "***" in masked
+    assert "***" in masked\n\n    links = load_plugin("link_checker")\n    link_masked = links.mask_url("https://alice:secret@example.test/live/alice/secret?token=abc")\n    assert all(secret not in link_masked for secret in ("alice", "secret", "abc"))
 
     invalid_links = run(["--tool", "link_checker"], "no links here")
     assert invalid_links.returncode == 0
