@@ -583,3 +583,16 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - بصمة APK المثبت تطابق تمامًا ملف `Termux-Toolbox-Scrollback-Restore.apk` الموجود في Downloads: `42ad0cfb13973df600c21b4252024f230441ab8537923ddc912abe39dab8f985`. هذه نسخة سابقة ولا تثبت احتواءها على تغييرات التعافي عند HEAD أعلاه.
 - لم يُبنَ APK جديد بعد. لم يُثبت أو يُختبر التعافي من قتل عملية Android؛ تبقى هذه نقطة مراقبة في الاستخدام الطبيعي.
 - لا دمج إلى `main` ولا PR.
+
+
+## 2026-11-23 — إضافة Quick Tools (مصدر أولي، غير مختبر على الهاتف)
+- إنشاء فرع مستقل `feature/quick-tools-20261123` انطلاقًا من فرع الطرفية الحالي؛ لم يحدث دمج أو PR.
+- إضافة شاشة Quick Tools ومدخلها في MainActivity، مع خيارات تظهر حسب الأداة وزر حفظ النتيجة عبر منتقي ملفات Android.
+- إضافة Python runner بأربع أدوات: IPTV checker، Link checker، Format converter، List cleaner. يدعم runner اكتشاف إضافات المستخدم تلقائيًا من ملف Python واحد داخل `tools/user`.
+- إضافة ContentProvider خاص غير مُصدّر، بمنح URI مؤقتة لـTermux لنقل الحزمة والمدخلات والنتائج عبر pipes. نص الإدخال لا يوضع في وسائط RUN_COMMAND.
+- إضافة تثبيت Offline للحزمة من assets؛ التحقق من manifest وSHA-256، وفك إلى staging، واستبدال builtin مع rollback. مجلد user منفصل ولا يستبدل بالتحديث.
+- بيانات IPTV لا تُكتب إلى history أو log أو ملفات مهام؛ الإدخال يمر في الذاكرة، وتُخفى userinfo ومفاتيح password/pass/username/token/auth/key من الروابط المعروضة.
+- أضيف `scripts/test-quicktools.py` لاختبار قائمة الأدوات، تنظيف 100 ألف سطر، تحويل M3U إلى JSON، وإخفاء بيانات الدخول.
+- تحقق Python محليًا من syntax وتنظيف 100,000 سطر إلى 100 عنصر، وتحويل M3U إلى JSON، واكتشاف plugin تجريبي. هذه اختبارات منطق Python فقط.
+- **غير متحقق بعد:** Gradle build، تثبيت APK، توفر `/system/bin/content` على جهاز Termux، منح URI الفعلي، نقل المدخلات/النتائج عبر Provider، وفحص الشبكة/التصدير على الهاتف. لا يُعلن اكتمال الميزة قبل هذه الاختبارات.
+- لم تُعدّل الطرفية أو خدمة استمرارها أو الجسر المحلي.
