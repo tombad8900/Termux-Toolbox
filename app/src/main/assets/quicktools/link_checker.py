@@ -3,7 +3,7 @@ import re
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 
 TOOL_ID = "link_checker"
 TOOL_NAME = "فاحص الروابط"
@@ -13,13 +13,13 @@ def mask_url(value):
     try:
         parts = urlsplit(value)
         host = parts.hostname or ""
+        if ":" in host and not host.startswith("["):
+            host = "[" + host + "]"
         if parts.port:
             host += ":" + str(parts.port)
-        if parts.username or parts.password:
-            host = "***@" + host
-        query = [(key, "***" if any(x in key.lower() for x in ("pass", "pwd", "token", "auth", "key", "user", "secret")) else item)
-                 for key, item in parse_qsl(parts.query, keep_blank_values=True)]
-        return urlunsplit((parts.scheme, host, parts.path, urlencode(query), ""))
+        # Do not expose userinfo, path segments, query values, or fragments.
+        suffix = "/[مسار مخفي]" if parts.path or parts.query else ""
+        return urlunsplit((parts.scheme, host, suffix, "", ""))
     except Exception:
         return "[رابط مخفي]"
 
