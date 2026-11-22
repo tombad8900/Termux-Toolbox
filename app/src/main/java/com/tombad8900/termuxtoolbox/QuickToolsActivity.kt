@@ -69,7 +69,7 @@ class QuickToolsActivity : Activity() {
         root.addView(label("شبكة أدوات مستقلة؛ افتح البطاقة للوصول إلى الأداة وإدارتها.", 13, false), top(5))
         val search = EditText(this).apply {
             hint = "ابحث عن أداة..."
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setBackgroundColor(0xFFFFFFFF.toInt())
