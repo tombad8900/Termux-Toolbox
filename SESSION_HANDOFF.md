@@ -150,3 +150,11 @@
 - أظهر بناء Termux خطأ `Unresolved reference: singleLine` في `QuickToolsActivity.kt` عند إعداد حقل البحث.
 - الإصلاح على فرع `feature/quick-tools-20261123`: استخدام `setSingleLine(true)` بدل `singleLine = true`.
 - اختبارات Python نجحت كما أبلغ المستخدم، لكن Gradle build فشل قبل إنتاج APK. بعد سحب الإصلاح أعد `:app:assembleDebug`؛ لا تنسخ أو تثبت APK ما لم ينجح البناء.
+
+
+### Quick Tools — إصلاح app_process / content
+- فشل تثبيت الإصدار 4 برسالة `system/bin/content[3]: app_process:/ inaccessible or not found`.
+- السبب المرجح والمؤيد لطريقة الاستدعاء: بيئة RUN_COMMAND لا تضيف `/system/bin` إلى PATH، بينما سكربت Android `content` يحتاج `app_process` كأمر تابع.
+- أضيف `export PATH="/system/bin:$PATH"` إلى Installer وجميع مسارات `content read` المستخدمة في إدارة الإضافات وتشغيل الأدوات.
+- لا تغيير في ContentProvider أو الصلاحيات أو بروتوكول النقل.
+- لم يُبنَ APK الإصلاح ولم يُختبر على الجهاز بعد.
