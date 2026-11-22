@@ -166,11 +166,11 @@ def install():
             if moved:
                 shutil.rmtree(backup)
                 moved = False
-    finally:
-        if os.path.isdir(stage):
-            shutil.rmtree(stage, ignore_errors=True)
-        if moved and os.path.isdir(backup) and not os.path.exists(builtin):
-            os.replace(backup, builtin)
+        finally:
+            if os.path.isdir(stage):
+                shutil.rmtree(stage, ignore_errors=True)
+            if moved and os.path.isdir(backup) and not os.path.exists(builtin):
+                os.replace(backup, builtin)
     return True
 try:
     install()
