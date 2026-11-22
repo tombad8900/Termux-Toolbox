@@ -60,31 +60,43 @@ class QuickToolsSocketTransfer(
 
     private fun serve(timeout: Int) {
         try {
-            server.accept().use { socket ->
-                acceptedSocket = socket
-                socket.soTimeout = timeout
-                val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
-                val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+            var authenticated = false
+            var attempts = 0
+            while (!authenticated && attempts < MAX_AUTH_ATTEMPTS) {
+                server.accept().use { socket ->
+                    acceptedSocket = socket
+                    socket.soTimeout = AUTH_TIMEOUT_MS
+                    val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+                    val suppliedToken = try {
+                        readToken(input)
+                    } catch (_: Exception) {
+                        attempts++
+                        return@use
+                    }
+                    if (!MessageDigest.isEqual(expectedToken, suppliedToken)) {
+                        attempts++
+                        return@use
+                    }
 
-                val suppliedToken = readToken(input)
-                if (!MessageDigest.isEqual(expectedToken, suppliedToken)) {
-                    throw SecurityException("رفض مصادقة قناة نقل الأدوات.")
+                    socket.soTimeout = timeout
+                    val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+                    val payload = transferPayload
+                    output.writeInt(payload.size)
+                    output.write(payload)
+                    output.flush()
+                    payload.fill(0)
+
+                    val responseSize = input.readInt()
+                    if (responseSize < 0 || responseSize > MAX_RESPONSE_BYTES) {
+                        throw IOException("حجم استجابة النقل غير صالح.")
+                    }
+                    val received = ByteArray(responseSize)
+                    input.readFully(received)
+                    response = received
+                    authenticated = true
                 }
-
-                val payload = transferPayload
-                output.writeInt(payload.size)
-                output.write(payload)
-                output.flush()
-                payload.fill(0)
-
-                val responseSize = input.readInt()
-                if (responseSize < 0 || responseSize > MAX_RESPONSE_BYTES) {
-                    throw IOException("حجم استجابة النقل غير صالح.")
-                }
-                val received = ByteArray(responseSize)
-                input.readFully(received)
-                response = received
             }
+            if (!authenticated) throw SecurityException("تعذر مصادقة اتصال Termux.")
         } catch (error: Exception) {
             if (!disposed.get()) {
                 failureReason = error.message?.take(240) ?: "تعذر إكمال اتصال النقل المحلي."
@@ -130,6 +142,8 @@ class QuickToolsSocketTransfer(
     companion object {
         const val MAX_PAYLOAD_BYTES = 32 * 1024 * 1024
         const val MAX_RESPONSE_BYTES = 64 * 1024 * 1024
+        private const val MAX_AUTH_ATTEMPTS = 3
+        private const val AUTH_TIMEOUT_MS = 3_000
 
         /**
          * argv: port, token, followed by the exact child argv to execute.
