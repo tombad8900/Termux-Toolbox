@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Minimal plugin host for Termux Toolbox Quick Tools."""
 import argparse
+import ast
 import importlib.util
 import json
 import re
@@ -54,8 +55,31 @@ def main():
             "name": str(getattr(module, "TOOL_NAME", key)),
             "description": str(getattr(module, "TOOL_DESCRIPTION", "")),
             "source": "builtin" if Path(module.__file__).parent == ROOT else "user",
-            "filename": Path(module.__file__).name
+            "filename": Path(module.__file__).name,
+            "disabled": False
         } for key, module in sorted(plugins.items())]
+        for disabled_path in sorted(USER_PLUGINS.glob("*.py.disabled")):
+            try:
+                tree = ast.parse(disabled_path.read_text(encoding="utf-8"))
+                values = {}
+                for node in tree.body:
+                    if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
+                        for target in node.targets:
+                            if isinstance(target, ast.Name) and target.id in ("TOOL_ID", "TOOL_NAME", "TOOL_DESCRIPTION"):
+                                values[target.id] = node.value.value
+                disabled_id = values.get("TOOL_ID")
+                if (isinstance(disabled_id, str) and ID_PATTERN.fullmatch(disabled_id)
+                        and disabled_id not in plugins):
+                    items.append({
+                        "id": disabled_id,
+                        "name": str(values.get("TOOL_NAME", disabled_id)),
+                        "description": str(values.get("TOOL_DESCRIPTION", "")),
+                        "source": "user",
+                        "filename": disabled_path.name,
+                        "disabled": True
+                    })
+            except Exception:
+                continue
         print(json.dumps(items, ensure_ascii=False))
         return 0
     started = time.monotonic()
