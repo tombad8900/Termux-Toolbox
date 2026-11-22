@@ -19,6 +19,7 @@ class TermuxPtySession private constructor(
     val sessionId: String,
     val captureEnabled: Boolean,
     private val onOutput: (String, String) -> Unit,
+    private val onCapture: ((String, String) -> Unit)?,
     private val onExit: (String, Int) -> Unit,
     private val onError: (String) -> Unit
 ) {
@@ -40,6 +41,10 @@ class TermuxPtySession private constructor(
                         "output" -> {
                             val encoded = frame.optString("data")
                             if (encoded.isNotEmpty()) onOutput(sessionId, encoded)
+                        }
+                        "capture" -> {
+                            val encoded = frame.optString("data")
+                            if (encoded.isNotEmpty()) onCapture?.invoke(sessionId, encoded)
                         }
                         "exit" -> {
                             onExit(sessionId, frame.optInt("exit_code", -1))
@@ -168,6 +173,7 @@ class TermuxPtySession private constructor(
             rows: Int = 24,
             cols: Int = 80,
             onOutput: (String, String) -> Unit,
+            onCapture: ((String, String) -> Unit)? = null,
             onExit: (String, Int) -> Unit,
             onError: (String) -> Unit,
             persistentName: String? = null,
@@ -219,7 +225,7 @@ class TermuxPtySession private constructor(
                 check(id.matches(Regex("[0-9a-f]{16}"))) { "معرّف جلسة PTY غير صالح" }
                 val captureEnabled = created.optBoolean("capture_enabled", false)
                 socket.soTimeout = 0
-                return TermuxPtySession(socket, reader, writer, id, captureEnabled, onOutput, onExit, onError)
+                return TermuxPtySession(socket, reader, writer, id, captureEnabled, onOutput, onCapture, onExit, onError)
             } catch (e: Exception) {
                 try { socket.close() } catch (_: Exception) {}
                 throw e
