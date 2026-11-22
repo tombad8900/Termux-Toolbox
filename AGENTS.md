@@ -66,3 +66,5 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - A failed or uncertain discovery/restore must preserve metadata and existing tmux sessions. Never clean up candidates automatically.
 - Keep `START_NOT_STICKY` unchanged unless separate evidence proves a lifecycle change is needed.
 - Device validation must distinguish source checks from real-world recovery. Do not claim process-death recovery is proven until naturally observed or explicitly tested on-device.
+
+- On a verified reattach, replay a bounded tmux `capture-pane -p -e -S -` snapshot before live PTY frames so useful scrollback can return after process loss. Treat it as best-effort text/ANSI history, not an exact restoration of cursor, terminal modes, or unlimited scrollback.
