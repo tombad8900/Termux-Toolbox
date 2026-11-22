@@ -145,3 +145,8 @@
 - الحزمة إصدار 4، وtool_manager.py موجود في manifest وZIP provider. تمت مطابقة hashes للأصول الستة مع manifest.
 - الفحص static فقط وليس sandbox؛ الإضافات تعمل بصلاحيات Termux ويجب أن تكون موثوقة.
 - **لم تُشغّل الاختبارات أو Gradle بعد هذه التغييرات.** الخطوة التالية: تشغيل py_compile واختبار scripts/test-quicktools.py على Termux، ثم compileDebugKotlin وassembleDebug. لا تثبّت APK قبل نجاحها.
+
+### Quick Tools — تصحيح فشل Kotlin
+- أظهر بناء Termux خطأ `Unresolved reference: singleLine` في `QuickToolsActivity.kt` عند إعداد حقل البحث.
+- الإصلاح على فرع `feature/quick-tools-20261123`: استخدام `setSingleLine(true)` بدل `singleLine = true`.
+- اختبارات Python نجحت كما أبلغ المستخدم، لكن Gradle build فشل قبل إنتاج APK. بعد سحب الإصلاح أعد `:app:assembleDebug`؛ لا تنسخ أو تثبت APK ما لم ينجح البناء.
