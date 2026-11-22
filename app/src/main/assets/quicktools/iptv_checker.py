@@ -51,7 +51,7 @@ def check(url, timeout):
     except urllib.error.HTTPError as error:
         if error.code in (403, 405, 501):
             try:
-                request = urllib.request.Request(url, headers={"User-Agent": "Termux-Toolbox-QuickTools/1.0"}, headers=None)
+                request = urllib.request.Request(url, headers={"User-Agent": "Termux-Toolbox-QuickTools/1.0"})
                 with urllib.request.urlopen(request, timeout=timeout) as response:
                     return response.status < 400, response.status
             except Exception:
