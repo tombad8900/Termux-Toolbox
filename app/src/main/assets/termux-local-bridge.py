@@ -36,7 +36,7 @@ SESSIONS_LOCK = threading.Lock()
 
 PROMPT_CAPTURE_HOOK = (
     "__tbx_status=$?; "
-    "__tbx_emit(){ local __tbx_seq=$1; printf '%s' "$__tbx_seq"; }; "
+    "__tbx_emit(){ local __tbx_seq=$1; printf '%s' \"$__tbx_seq\"; }; "
     "__tbx_prompt_hook(){ local __tbx_rc=$__tbx_status; "
     "if [[ ${__tbx_capture_active:-0} == 1 ]]; then "
     "__tbx_emit $'\\033]777;tbx;end\\007'; fi; "
