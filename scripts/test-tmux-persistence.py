@@ -63,7 +63,11 @@ class Client:
         end = time.time() + 10
         while time.time() < end:
             item = self.recv(max(0.2, end - time.time()))
-            if item.get("event") == "output":
+            # The bridge emits terminal-rendered PTY output and a separate
+            # capture stream from tmux pipe-pane. Tests must observe both:
+            # capture events are the reliable shell-output channel used by
+            # the app's command/capture tracking.
+            if item.get("event") in ("output", "capture"):
                 seen.extend(base64.b64decode(item["data"]))
                 if marker in seen.replace(b"\r\n", b"\n"):
                     return bytes(seen)
