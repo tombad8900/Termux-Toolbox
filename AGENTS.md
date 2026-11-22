@@ -27,3 +27,10 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - Run scripts/project-memory.sh checkpoint after each verified milestone.
 - A checkpoint is a handoff aid, not proof: verify Git state, files, and tests.
 - Never claim an unverified task or build is complete.
+
+
+## Terminal session lifecycle
+- A new app launch starts one clean, temporary terminal session; saved sessions are never auto-restored.
+- Sessions become persistent user-visible saved sessions only after an explicit save action with an optional display name.
+- The saved-sessions screen opens only the session selected by the user; removing an entry from that list must not silently kill its tmux session.
+- Backgrounding the app must not create another terminal. Keep PTY attachment lifecycle separate from persistent tmux session lifetime.
