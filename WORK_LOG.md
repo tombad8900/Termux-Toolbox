@@ -656,3 +656,9 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - التعديل المحدود: تصدير `PATH=/system/bin:$PATH` داخل أوامر Installer ونقل مدخلات الإضافات وتشغيل الأدوات، دون تعديل TermuxCommandClient أو الطرفية أو الجسر.
 - بقيت آلية URI grants والتحقق من SHA-256 كما هي.
 - لم يُثبت الإصلاح على الجهاز بعد؛ يلزم بناء APK ثم إعادة اختبار تثبيت الحزمة على Termux.
+
+
+## 2026-11-23 — تصحيح Kotlin interpolation في PATH
+- فشل compileDebugKotlin بعد إصلاح PATH لأن `$PATH` كُتب داخل Kotlin strings دون escaping، ففسره Kotlin كمرجع متغير غير معرّف.
+- تم تهريب علامة الدولار في نصوص Kotlin (`\$PATH`) بحيث يصل `$PATH` حرفيًا إلى shell، مع الإبقاء على توسعة متغيرات Kotlin المقصودة مثل `transfer.id` وURI.
+- هذا تصحيح صياغة Kotlin فقط؛ لم يُبنَ APK بعد.
