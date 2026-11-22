@@ -649,3 +649,10 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - أصلح خطأ ترجمة `QuickToolsActivity`: استبدال تعيين `singleLine` كخاصية باستدعاء `setSingleLine(true)` على `EditText` في حقل البحث.
 - هذا تصحيح توافق Kotlin/Android API محدود؛ لا يغيّر سلوك الأدوات أو نقل البيانات.
 - يلزم إعادة تشغيل `:app:compileDebugKotlin` ثم بناء APK على Termux؛ لم يُثبت نجاح البناء بعد.
+
+
+## 2026-11-23 — إصلاح بيئة أمر Android content في Quick Tools
+- سبب الفشل: أوامر `/system/bin/content` تُشغّل `app_process` كأمر تابع، بينما PATH الذي يصل إلى أوامر RUN_COMMAND لا يضمن وجود `/system/bin`؛ لذلك فشل قبل قراءة ZIP من ContentProvider.
+- التعديل المحدود: تصدير `PATH=/system/bin:$PATH` داخل أوامر Installer ونقل مدخلات الإضافات وتشغيل الأدوات، دون تعديل TermuxCommandClient أو الطرفية أو الجسر.
+- بقيت آلية URI grants والتحقق من SHA-256 كما هي.
+- لم يُثبت الإصلاح على الجهاز بعد؛ يلزم بناء APK ثم إعادة اختبار تثبيت الحزمة على Termux.
