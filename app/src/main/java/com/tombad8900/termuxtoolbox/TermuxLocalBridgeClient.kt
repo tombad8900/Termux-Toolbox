@@ -52,7 +52,9 @@ class TermuxLocalBridgeClient(
         }
         val command = TermuxCommand(
             executablePath = TermuxCommand.TERMUX_PREFIX + "/bin/python",
-            arguments = listOf("-c", BOOTSTRAP_SCRIPT, compressed),
+            // Termux RUN_COMMAND rejects any single argv item over 8192 chars.
+            // Keep each Base64 chunk below that limit and reassemble in Python.
+            arguments = listOf("-c", BOOTSTRAP_SCRIPT) + compressed.chunked(7000),
             workingDirectory = TermuxCommand.TERMUX_HOME,
             commandLabel = "تشغيل خدمة الجسر المحلي",
             timeoutMs = 45_000L
@@ -131,7 +133,7 @@ root.mkdir(parents=True, exist_ok=True)
 server = root / "local-bridge.py"
 state = root / "local-bridge.json"
 log_path = root / "local-bridge.log"
-payload = gzip.decompress(base64.b64decode(sys.argv[1]))
+payload = gzip.decompress(base64.b64decode("".join(sys.argv[1:])))
 server_sha256 = hashlib.sha256(payload).hexdigest()
 temporary = root / ".local-bridge.py.tmp"
 temporary.write_bytes(payload)
