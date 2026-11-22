@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -80,7 +81,7 @@ class QuickToolsActivity : Activity() {
         }
         root.addView(groups, top(6))
         root.addView(actionButton("إضافة أداة يدويًا") { editor(null, "") }, top(10))
-        val cards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val cards = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
         root.addView(cards, top(10))
         fun render() {
             cards.removeAllViews()
@@ -112,7 +113,15 @@ class QuickToolsActivity : Activity() {
                 card.addView(line)
                 card.addView(label(tool.description.ifBlank { tool.id }, 12, false), top(5))
                 card.setOnClickListener { toolPage(tool) }
-                cards.addView(card, top(8))
+                val params = GridLayout.LayoutParams(
+                    GridLayout.spec(index / 2, 1f),
+                    GridLayout.spec(index % 2, 1f)
+                ).apply {
+                    width = 0
+                    height = -2
+                    setMargins(dp(4), dp(4), dp(4), dp(4))
+                }
+                cards.addView(card, params)
             }
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
