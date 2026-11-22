@@ -76,7 +76,7 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - Keep Quick Tools isolated from TerminalActivity, TerminalKeepAliveService, TermuxLocalBridgeClient, and termux-local-bridge.py. Do not modify those components for Quick Tools.
 - Quick Tools runs Python in Termux through RUN_COMMAND. Large input/output moves through short-lived, package-granted ContentProvider URIs; do not place user input or IPTV credentials in RUN_COMMAND arguments.
 - The bundle provider is private (exported=false), grants only one-time random URIs to com.termux, and exposes only bundle/input/output streams. Keep grants scoped and revoke them after use.
-- Bundle updates replace only tools/builtin after manifest/hash validation; never overwrite tools/user. User plugins are single Python files with TOOL_ID, TOOL_NAME, TOOL_DESCRIPTION, and run(text, options).
+- Bundle updates replace only tools/builtin after manifest/hash validation; never overwrite tools/user. Each built-in tool is a separate Python module; the runner discovers modules rather than hardcoding tool behavior. User plugins are single Python files with TOOL_ID, TOOL_NAME, TOOL_DESCRIPTION, and run(text, options).
 - IPTV inputs must not be written to history, logs, status files, or persistent job files. Mask credential-bearing URL components before displaying or exporting results.
 - Keep the UI direct and synchronous. Do not add task dashboards, background monitoring services, or persistent job infrastructure unless the user explicitly asks for them.
 - Quick Tools is not considered device-verified until ContentProvider transfer, install, execution, result export, and Gradle build have been tested on the user's Termux/Android device.
