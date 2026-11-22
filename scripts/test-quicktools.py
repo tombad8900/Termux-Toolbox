@@ -76,8 +76,9 @@ def main():
 
     invalid_m3u = run(["--tool", "format_converter", "--target", "m3u"], '[{"name":"missing url"}]')
     assert not invalid_m3u["ok"] and "لا تحتوي رابطًا" in invalid_m3u["summary"]
-    injection = run(["--tool", "format_converter", "--target", "m3u"],
-                    '[{"name":"safe\n#EXTINF:-1,Injected","url":"https://example.test/a"}]')
+    injection_input = json.dumps([{"name": "safe\\n#EXTINF:-1,Injected",
+                                    "url": "https://example.test/a"}], ensure_ascii=False)
+    injection = run(["--tool", "format_converter", "--target", "m3u"], injection_input)
     assert injection["output"].count("#EXTINF:") == 1
 
     iptv = load_plugin("iptv_checker.py")
