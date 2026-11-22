@@ -371,3 +371,5 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - Added a streaming PTY-byte scanner that stores only the latest command output in a per-session cache file; the copy action reads it off the UI thread and no longer depends on the 6000-line xterm scrollback or the former 1 MB JavaScript bridge limit.
 - Existing tmux sessions created before this feature are not injected while running; the app identifies them and asks for a new session, avoiding unsafe input injection into a possibly busy shell.
 - Validation status: source-level review only; Android build and device runtime test are still required.
+
+- تحقق إضافي على بيئة تطوير مساعدة: اجتاز hook اختبار `bash -n` واختبار Bash تفاعلي لعلامتي البداية والنهاية والحفاظ على رمز الخروج؛ اجتاز `TerminalCommandCapture.kt` ترجمة `kotlinc` واختبار تدفق بعلامات مجزأة وتكرار بداية ونص يتجاوز 2 MB مع إزالة ANSI. لم يُنفذ بعد بناء Android أو اختبار على الجهاز.
