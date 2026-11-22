@@ -3,6 +3,7 @@ package com.tombad8900.termuxtoolbox
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 
 /** Captures only bytes between private Bash OSC markers, across PTY frame boundaries. */
 internal class TerminalCommandCapture(private val file: File) {
@@ -10,6 +11,8 @@ internal class TerminalCommandCapture(private val file: File) {
     private val pending = ArrayList<Byte>(24)
     private var output: BufferedOutputStream? = null
     private var active = false
+    private var batchMode = false
+    private var batchHasOutput = false
 
     private val startMarker = byteArrayOf(
         0x1B, 0x5D, 0x37, 0x37, 0x37, 0x3B, 0x74, 0x62,
@@ -19,6 +22,21 @@ internal class TerminalCommandCapture(private val file: File) {
         0x1B, 0x5D, 0x37, 0x37, 0x37, 0x3B, 0x74, 0x62,
         0x78, 0x3B, 0x65, 0x6E, 0x64, 0x07
     )
+
+    /** Marks a multiline paste as one copyable batch; ordinary single-line input keeps latest-command behavior. */
+    fun noteInput(bytes: ByteArray) = synchronized(lock) {
+        val input = String(bytes, Charsets.UTF_8)
+        val hasLineBreak = input.any { it == '\\n' || it == '\\r' }
+        val nonEmptyLines = input.split(Regex("[\\\\r\\\\n]+")).count { it.isNotBlank() }
+        batchMode = hasLineBreak && nonEmptyLines >= 2
+        batchHasOutput = false
+        if (batchMode) {
+            finishCapture()
+            pending.clear()
+            file.parentFile?.mkdirs()
+            FileOutputStream(file, false).use { }
+        }
+    }
 
     fun accept(bytes: ByteArray) = synchronized(lock) {
         for (byte in bytes) {
@@ -62,15 +80,29 @@ internal class TerminalCommandCapture(private val file: File) {
     private fun beginCapture() {
         finishCapture()
         file.parentFile?.mkdirs()
-        output = BufferedOutputStream(FileOutputStream(file, false))
+        val append = batchMode && batchHasOutput && file.isFile
+        output = BufferedOutputStream(FileOutputStream(file, append))
+        if (append && file.length() > 0L) {
+            val lastByte = RandomAccessFile(file, "r").use { input ->
+                input.seek(file.length() - 1L)
+                input.read()
+            }
+            if (lastByte != 0x0A && lastByte != 0x0D) {
+                output?.write('\\n'.code)
+            }
+        }
         active = true
     }
 
     private fun finishCapture() {
+        val wasActive = active
         active = false
         try { output?.flush() } catch (_: Exception) {}
         try { output?.close() } catch (_: Exception) {}
         output = null
+        if (wasActive && batchMode && file.isFile && file.length() > 0L) {
+            batchHasOutput = true
+        }
     }
 
     fun readLatestText(): String = synchronized(lock) {
