@@ -9,9 +9,6 @@ class QuickToolsInstaller(
 ) {
     fun install(callback: (TermuxCommandResult) -> Unit) {
         val transfer = QuickToolsBundleProvider.createBundle(context)
-        val uri = transfer.uri.toString()
-        val archive = TermuxCommand.TERMUX_HOME + "/.cache/quicktools-" + transfer.id + ".zip"
-        val destination = TermuxCommand.TERMUX_HOME + "/.local/share/termux-toolbox/quick-tools"
         val shell = """
             set -eu
             mkdir -p "${TermuxCommand.TERMUX_HOME}/.cache"
