@@ -53,12 +53,9 @@ def main():
     assert all(secret not in masked for secret in ("alice", "secret", "abc"))
     assert "***" in masked
 
-    try:
-        run(["--tool", "link_checker"], "no links here")
-        raise AssertionError("link checker should reject empty URL input")
-    except subprocess.CalledProcessError as error:
-        response = json.loads(error.stdout)
-        assert not response["ok"]
+    invalid_links = run(["--tool", "link_checker"], "no links here")
+    assert invalid_links.returncode == 0
+    assert not json.loads(invalid_links.stdout)["ok"]
 
     print("QUICKTOOLS_MANIFEST_HASHES_OK")
     print("QUICKTOOLS_PLUGIN_REGISTRY_OK")
