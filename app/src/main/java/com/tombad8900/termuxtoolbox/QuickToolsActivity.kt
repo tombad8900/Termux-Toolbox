@@ -271,7 +271,7 @@ class QuickToolsActivity : Activity() {
             callback(JSONObject().put("ok", false).put("message", "معرّف الأداة غير صالح."))
             return
         }
-        val command = listOf(homePath + "/builtin/tool_manager.py", action, id)
+        val command = listOf(pythonPath, homePath + "/builtin/tool_manager.py", action, id)
         executeWithInput(code.toByteArray(Charsets.UTF_8), command, "إدارة كود الأداة", 30_000L) { result ->
             val parsed = runCatching { JSONObject(result.stdout.trim()) }.getOrNull()
             callback(parsed ?: JSONObject().put("ok", false).put(
@@ -435,6 +435,7 @@ class QuickToolsActivity : Activity() {
         val checkMode = if (mode.selectedItemPosition == 1) "full" else "sample"
         val targetName = listOf("m3u", "json", "csv", "txt").getOrElse(target.selectedItemPosition) { "m3u" }
         val command = listOf(
+            pythonPath,
             homePath + "/builtin/quicktools.py",
             "--tool", tool.id,
             "--timeout", "8",
