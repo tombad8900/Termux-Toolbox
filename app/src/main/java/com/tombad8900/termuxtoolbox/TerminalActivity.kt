@@ -160,14 +160,16 @@ class TerminalActivity : Activity() {
         nanoSaveButton = controlButton("حفظ (Ctrl+O)") { saveNanoFile() }
         nanoConfirmSaveButton = controlButton("تأكيد الحفظ") { confirmNanoSave() }
         nanoExitButton = controlButton("خروج (Ctrl+X)") { exitNano() }
-        val nanoYesButton = controlButton("نعم") { sendTextToActive("y") }
-        val nanoNoButton = controlButton("لا") { sendTextToActive("n") }
-        nanoHideButton = controlButton("إخفاء") { hideNanoTools() }
+        val nanoYesButton = controlButton("نعم، احفظ واخرج") { sendTextToActive("y\r") }
+        val nanoNoButton = controlButton("لا، اخرج دون حفظ") { sendTextToActive("n") }
+        val nanoFinishButton = controlButton("إنهاء وضع Nano") { finishNanoMode() }
+        nanoHideButton = controlButton("إخفاء الأدوات") { hideNanoTools() }
         nanoTools.addView(nanoSaveButton)
         nanoTools.addView(nanoConfirmSaveButton)
         nanoTools.addView(nanoExitButton)
         nanoTools.addView(nanoYesButton)
         nanoTools.addView(nanoNoButton)
+        nanoTools.addView(nanoFinishButton)
         nanoTools.addView(nanoHideButton)
         nanoToolsScroll.addView(nanoTools)
         root.addView(nanoToolsScroll, LinearLayout.LayoutParams(
@@ -776,7 +778,20 @@ class TerminalActivity : Activity() {
         sendTextToSession(id, "\u0018")
         nanoSavePending = false
         updateNanoControls()
-        showStatus("أُرسل أمر الخروج. إذا ظهرت مطالبة حفظ، راجعها على الشاشة قبل التأكيد.")
+        showStatus("أُرسل Ctrl+X. إذا ظهرت مطالبة الحفظ، اختر «نعم، احفظ واخرج» أو «لا، اخرج دون حفظ». بعد العودة إلى موجه الأوامر اضغط «إنهاء وضع Nano».")
+    }
+
+    private fun finishNanoMode() {
+        val id = nanoSessionId ?: return
+        if (id != activeSessionId) {
+            showStatus("ارجع إلى جلسة Nano أولاً.")
+            return
+        }
+        nanoSessionId = null
+        nanoSavePending = false
+        nanoToolsVisible = false
+        updateNanoControls()
+        showStatus("انتهى وضع Nano. عادت أدوات الطرفية العادية.")
     }
 
     private fun hideNanoTools() {
