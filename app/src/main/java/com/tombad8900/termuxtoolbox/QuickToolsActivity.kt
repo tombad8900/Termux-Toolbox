@@ -49,9 +49,6 @@ class QuickToolsActivity : Activity() {
         val transportError: String? = null
     )
 
-    private val busy = AtomicBoolean(false)
-    private val requestSave = 721
-    private val home = "\$HOME/.local/share/termux-toolbox/quick-tools/tools"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
