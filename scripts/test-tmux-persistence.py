@@ -68,6 +68,12 @@ class Client:
                     return bytes(seen)
         raise AssertionError("missing output marker: " + repr(marker))
 
+    def list_owned(self):
+        self.send({"action": "list_owned"})
+        item = self.recv()
+        assert item.get("status") == "OWNED_SESSIONS", item
+        return item.get("sessions", [])
+
     def create(self, cwd):
         self.send({
             "action": "create",
@@ -154,6 +160,10 @@ try:
     print("TMUX_SESSION_SURVIVED_PTY_DISCONNECT")
 
     second = Client(port)
+    discovered = second.list_owned()
+    assert any(item.get("name") == NAME for item in discovered), discovered
+    assert all(item.get("name", "").startswith("tbx_") for item in discovered), discovered
+    print("TOOLBOX_OWNED_SESSION_DISCOVERY_OK")
     second.create(os.path.expanduser("~"))
     result = second.command(
         'printf "%s" "$TBX_PERSIST_VALUE"',
