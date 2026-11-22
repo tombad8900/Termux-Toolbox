@@ -31,6 +31,10 @@ def main():
     manifest = json.loads((ASSETS / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["version"] == 4
     assert set(manifest["files"]) == EXPECTED - {"manifest.json"}
+    provider_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsBundleProvider.kt").read_text(encoding="utf-8")
+    installer_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsInstaller.kt").read_text(encoding="utf-8")
+    assert "quicktools/tool_manager.py" in provider_source
+    assert 'manifest.get("version") != 4' in installer_source
     for name, digest in manifest["files"].items():
         assert hashlib.sha256((ASSETS / name).read_bytes()).hexdigest() == digest, name
 
