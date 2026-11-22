@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -340,7 +341,15 @@ class TerminalActivity : Activity() {
                     restoreOnly = restoreOnly,
                     onOutput = { id, data ->
                         commandCaptures[id]?.let { capture ->
-                            runCatching { capture.accept(Base64.decode(data, Base64.DEFAULT)) }
+                            runCatching {
+                                capture.accept(Base64.decode(data, Base64.DEFAULT))
+                            }.onFailure { error ->
+                                Log.e(
+                                    "TBX_CAPTURE",
+                                    "onOutput Base64.decode/accept failed session=$id dataLen=${data.length}",
+                                    error
+                                )
+                            }
                         }
                         mainHandler.post {
                             if (!destroyed && pageReady && sessions.containsKey(id)) {
@@ -870,6 +879,13 @@ class TerminalActivity : Activity() {
             val capture = commandCaptures[sessionId]
             if (capture != null && base64Data.length <= 90000) {
                 runCatching { Base64.decode(base64Data, Base64.DEFAULT) }
+                    .onFailure { error ->
+                        Log.e(
+                            "TBX_CAPTURE",
+                            "sendInput Base64.decode failed session=$sessionId dataLen=${base64Data.length}",
+                            error
+                        )
+                    }
                     .getOrNull()
                     ?.let(capture::noteInput)
             }
