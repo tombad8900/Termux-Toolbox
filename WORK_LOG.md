@@ -365,3 +365,9 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - التغيير: بدء التطبيق بجلسة جديدة نظيفة؛ عدم حفظ الجلسة تلقائيًا؛ إضافة زر «الجلسات المحفوظة» لحفظ الجلسة الحالية باسم اختياري أو فتح جلسة محفوظة بالاختيار؛ دعم إزالة سجلها من القائمة دون إنهاء tmux؛ توسيع سجل البيانات المحفوظة إلى 50.
 - التغيير: الترقيم الافتراضي يعتمد على عدد الجلسات المفتوحة/قيد الفتح، وليس عدد السجلات المحفوظة.
 - التحقق: تمت مراجعة الملف بعد التعديل على GitHub والتأكد من إزالة الاستعادة التلقائية والحفظ التلقائي ووجود مسار الحفظ والاستعادة اليدويين. لم يُنفذ بناء Android أو اختبار تشغيل على الهاتف بعد.
+
+## 2026-11-22 — Command-output capture implementation
+- Added private Bash OSC start/end boundaries to newly-created Termux Toolbox tmux sessions while retaining the existing PS0 text and command exit status.
+- Added a streaming PTY-byte scanner that stores only the latest command output in a per-session cache file; the copy action reads it off the UI thread and no longer depends on the 6000-line xterm scrollback or the former 1 MB JavaScript bridge limit.
+- Existing tmux sessions created before this feature are not injected while running; the app identifies them and asks for a new session, avoiding unsafe input injection into a possibly busy shell.
+- Validation status: source-level review only; Android build and device runtime test are still required.

@@ -20,6 +20,8 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - The terminal copy action should eventually copy only the latest command and all its output, while preserving the full terminal scrollback.
 - The yellow output marker is configured by PS0 in ~/.bashrc; preserve it. Do not treat every marker occurrence as a new command boundary without testing multiline and interactive behavior.
 - Preserve the real interactive PTY session and support multiple output chunks per command.
+- Command-output capture uses private OSC boundaries; keep the existing yellow PS0 text intact and do not retrofit old tmux shells by sending commands into a potentially busy pane.
+- Keep command capture independent of xterm scrollback limits; old sessions without the capture session option must report that a fresh session is required.
 
 ## Project Memory Continuity
 - Read PROJECT_MEMORY.md and SESSION_HANDOFF.md before resuming work.

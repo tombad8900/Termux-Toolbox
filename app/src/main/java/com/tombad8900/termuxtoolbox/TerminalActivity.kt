@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -26,6 +27,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
+import java.io.File
 import java.util.LinkedHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -37,6 +39,8 @@ class TerminalActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var tabs: LinearLayout
     private val sessions = ConcurrentHashMap<String, TermuxPtySession>()
+    private val commandCaptures = ConcurrentHashMap<String, TerminalCommandCapture>()
+    private val captureEnabledSessions = ConcurrentHashMap<String, Boolean>()
     private val sessionNames = LinkedHashMap<String, String>()
 
     private data class SavedTerminalSession(
@@ -335,6 +339,9 @@ class TerminalActivity : Activity() {
                     persistentName = persistentName,
                     restoreOnly = restoreOnly,
                     onOutput = { id, data ->
+                        commandCaptures[id]?.let { capture ->
+                            runCatching { capture.accept(Base64.decode(data, Base64.DEFAULT)) }
+                        }
                         mainHandler.post {
                             if (!destroyed && pageReady && sessions.containsKey(id)) {
                                 terminalWeb.evaluateJavascript(
@@ -351,6 +358,8 @@ class TerminalActivity : Activity() {
                                 val label = sessionNames.remove(id) ?: savedLabel ?: "الجلسة"
                                 sessionPersistentNames.remove(id)
                                 sessionDirectories.remove(id)
+                                commandCaptures.remove(id)?.dispose()
+                                captureEnabledSessions.remove(id)
                                 removeSavedSession(persistentName)
                                 sessions.remove(id)?.close()
                                 terminalWeb.evaluateJavascript(
@@ -397,6 +406,12 @@ class TerminalActivity : Activity() {
                     }
 
                     sessions[session.sessionId] = session
+                    captureEnabledSessions[session.sessionId] = session.captureEnabled
+                    if (session.captureEnabled) {
+                        commandCaptures[session.sessionId] = TerminalCommandCapture(
+                            File(cacheDir, "terminal-command-${session.sessionId}.txt")
+                        )
+                    }
                     sessionNames[session.sessionId] = label
                     sessionPersistentNames[session.sessionId] = persistentName
                     sessionDirectories[session.sessionId] = cwd
@@ -603,6 +618,8 @@ class TerminalActivity : Activity() {
                         sessionNames.remove(id)
                         sessionPersistentNames.remove(id)
                         sessionDirectories.remove(id)
+                        commandCaptures.remove(id)?.dispose()
+                        captureEnabledSessions.remove(id)
                         removeSavedSession(persistentName)
 
                         if (nanoSessionId == id) {
@@ -749,11 +766,38 @@ class TerminalActivity : Activity() {
             showStatus("لا توجد جلسة لنسخ مخرجاتها.")
             return
         }
-        if (!sessions.containsKey(id) || !::terminalWeb.isInitialized) return
-        terminalWeb.evaluateJavascript(
-            "window.ToolboxTerminal && window.ToolboxTerminal.copyBuffer(" + JSONObject.quote(id) + ")",
-            null
-        )
+        if (!sessions.containsKey(id)) return
+        val capture = commandCaptures[id]
+        if (capture == null) {
+            showStatus(
+                if (captureEnabledSessions[id] == false) {
+                    "هذه جلسة قديمة؛ افتح جلسة جديدة لاستخدام نسخ مخرجات الأمر."
+                } else {
+                    "لم تُلتقط مخرجات أمر بعد. نفّذ أمرًا ثم حاول النسخ."
+                }
+            )
+            return
+        }
+        showStatus("جارٍ تجهيز مخرجات الأمر الأخير...")
+        ioExecutor.execute {
+            val result = runCatching { capture.readLatestText() }
+            mainHandler.post {
+                if (destroyed || activeSessionId != id || !sessions.containsKey(id)) return@post
+                val text = result.getOrNull()
+                if (result.isFailure) {
+                    showStatus("تعذر قراءة مخرجات الأمر: " +
+                        (result.exceptionOrNull()?.message ?: "خطأ غير معروف"))
+                } else if (text.isNullOrBlank()) {
+                    showStatus("لا توجد مخرجات ملتقطة للأمر الأخير بعد.")
+                } else {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(
+                        ClipData.newPlainText("Termux Toolbox command output", text)
+                    )
+                    showStatus("تم نسخ مخرجات الأمر الأخير كاملة.")
+                }
+            }
+        }
     }
 
     private fun updateNanoControls() {
@@ -873,6 +917,9 @@ class TerminalActivity : Activity() {
         destroyed = true
         sessions.values.forEach { it.close() }
         sessions.clear()
+        commandCaptures.values.forEach { it.dispose() }
+        commandCaptures.clear()
+        captureEnabledSessions.clear()
         ioExecutor.shutdownNow()
         if (::commandClient.isInitialized) commandClient.close()
         if (::terminalWeb.isInitialized) {
