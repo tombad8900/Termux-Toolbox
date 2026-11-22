@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Safe management for user-owned Quick Tools plugins."""
 import ast
-import importlib.util
 import json
 import os
 import re
@@ -12,7 +11,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-USER = ROOT.parent / "user"
+USER = Path(os.environ.get("QUICKTOOLS_USER_DIR", str(ROOT.parent / "user")))
 BACKUPS = USER / ".backups"
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
 
