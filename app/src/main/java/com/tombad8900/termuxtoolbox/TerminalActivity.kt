@@ -852,7 +852,24 @@ class TerminalActivity : Activity() {
                 if (destroyed || !sessions.containsKey(sessionId)) return@post
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val captureLog = commandCaptures[sessionId]?.readDiagnostics().orEmpty()
-                val combined = text + "\\n\\n--- TBX_CAPTURE Kotlin log ---\\n" + captureLog
+                val captureFile = File(cacheDir, "terminal-command-${sessionId}.txt")
+                val rawDiagnostic = runCatching {
+                    File(captureFile.parentFile, captureFile.name + ".rawdiag")
+                        .takeIf { it.isFile }?.readText(Charsets.UTF_8)
+                }.getOrNull().orEmpty()
+                val cleanDiagnostic = runCatching {
+                    File(captureFile.parentFile, captureFile.name + ".cleandiag")
+                        .takeIf { it.isFile }?.readText(Charsets.UTF_8)
+                }.getOrNull().orEmpty()
+                val combined = buildString {
+                    append(text)
+                    append("\\n\\n--- TBX_CAPTURE RAW FILE ---\\n")
+                    append(if (rawDiagnostic.isEmpty()) "<missing>" else rawDiagnostic)
+                    append("\\n\\n--- TBX_CAPTURE CLEANED FILE ---\\n")
+                    append(if (cleanDiagnostic.isEmpty()) "<missing>" else cleanDiagnostic)
+                    append("\\n\\n--- TBX_CAPTURE Kotlin log ---\\n")
+                    append(captureLog)
+                }
                 clipboard.setPrimaryClip(
                     ClipData.newPlainText("Termux Toolbox diagnostics", combined.takeLast(100000))
                 )
