@@ -13,6 +13,7 @@ import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -21,7 +22,9 @@ data class QuickToolsTransfer(val id: String, val uri: Uri)
 
 private object QuickToolsTransfers {
     private class OutputTransfer {
+        private val claimed = AtomicBoolean(false)
         private val ready = CountDownLatch(1)
+        fun claim() = claimed.compareAndSet(false, true)
         @Volatile var data: ByteArray? = null
         fun complete(value: ByteArray) { data = value; ready.countDown() }
         fun fail() { ready.countDown() }
@@ -91,6 +94,7 @@ private object QuickToolsTransfers {
             "output" -> {
                 if (mode != "w") throw FileNotFoundException("Write only")
                 val future = outputs[id] ?: throw FileNotFoundException("Output expired")
+                if (!future.claim()) throw FileNotFoundException("Output already opened")
                 val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
                 Thread({
                     try {
