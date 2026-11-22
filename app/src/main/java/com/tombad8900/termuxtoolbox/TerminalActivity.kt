@@ -509,14 +509,14 @@ class TerminalActivity : Activity() {
             setTextColor(Color.LTGRAY)
             setPadding(0, dp(14), 0, dp(6))
         })
-        var dialog: AlertDialog? = null
+        lateinit var dialog: AlertDialog
         saved.forEach { item ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
             row.addView(controlButton(item.label) {
-                dialog?.dismiss()
+                dialog.dismiss()
                 restoreSavedSession(item)
             }, LinearLayout.LayoutParams(0, dp(44), 1f))
             row.addView(controlButton("إزالة") {
@@ -527,7 +527,7 @@ class TerminalActivity : Activity() {
                     .setPositiveButton("إزالة") { _, _ ->
                         removeSavedSession(item.name)
                         showStatus("أُزيلت من القائمة. جلسة tmux لم تُحذف.")
-                        dialog?.dismiss()
+                        dialog.dismiss()
                     }
                     .show()
             })
@@ -540,7 +540,7 @@ class TerminalActivity : Activity() {
             .setPositiveButton("حفظ الحالية", null)
             .create()
         dialog.setOnShowListener {
-            dialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val id = activeSessionId
                 if (id == null) {
                     showStatus("لا توجد جلسة حالية لحفظها.")
@@ -557,7 +557,7 @@ class TerminalActivity : Activity() {
                 saveSessionMetadata(persistent, cwd, label)
                 sessionNames[id] = label
                 renderTabs()
-                dialog?.dismiss()
+                dialog.dismiss()
                 showStatus("حُفظت الجلسة باسم: " + label)
             }
         }
