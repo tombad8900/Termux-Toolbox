@@ -120,5 +120,6 @@ class QuickToolsBundleProvider : ContentProvider() {
         fun awaitOutput(id: String, timeoutMs: Long = 15_000) = QuickToolsTransfers.await(id, timeoutMs)
         fun removeInput(id: String) = QuickToolsTransfers.removeInput(id)
         fun removeOutput(id: String) = QuickToolsTransfers.removeOutput(id)
+        fun revoke(context: Context, uri: Uri, flags: Int) { try { context.revokeUriPermission(uri, flags) } catch (_: Exception) { } }
     }
 }
