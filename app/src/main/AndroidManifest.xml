@@ -11,7 +11,6 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <activity android:name=".QuickToolsActivity" android:exported="false" />
-        <provider android:name=".QuickToolsBundleProvider" android:authorities="com.tombad8900.termuxtoolbox.quicktools.provider" android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".TerminalActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
         <service
             android:name=".TerminalKeepAliveService"
