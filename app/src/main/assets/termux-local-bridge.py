@@ -417,8 +417,11 @@ class PtySession:
     def _read_loop(self, conn, send_lock):
         try:
             while not self.closed.is_set():
-                ready, _, _ = select.select([self.master], [], [], 0.2)
-                if ready:
+                watched = [self.master]
+                if self.capture_fd is not None:
+                    watched.append(self.capture_fd)
+                ready, _, _ = select.select(watched, [], [], 0.2)
+                if self.master in ready:
                     try:
                         chunk = os.read(self.master, 16384)
                     except OSError as exc:
@@ -432,7 +435,21 @@ class PtySession:
                         "session": self.sid,
                         "data": base64.b64encode(chunk).decode("ascii")
                     })
-                elif self.process.poll() is not None:
+                if self.capture_fd is not None and self.capture_fd in ready:
+                    try:
+                        captured = os.read(self.capture_fd, 16384)
+                    except OSError as exc:
+                        if exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EIO, errno.EBADF):
+                            captured = b""
+                        else:
+                            raise
+                    if captured:
+                        send_frame(conn, send_lock, {
+                            "event": "capture",
+                            "session": self.sid,
+                            "data": base64.b64encode(captured).decode("ascii")
+                        })
+                if not ready and self.process.poll() is not None:
                     break
         except (OSError, ConnectionError):
             pass
@@ -476,6 +493,7 @@ class PtySession:
         return rows, cols
 
     def _close_fds(self):
+        self._close_capture_reader()
         for fd_name in ("master", "slave"):
             fd = getattr(self, fd_name, None)
             if fd is not None:
@@ -490,6 +508,7 @@ class PtySession:
             if self.closed.is_set():
                 return
             self.closed.set()
+            self._stop_capture_pipe()
             process = self.process
             if process is not None and process.poll() is None:
                 for sig, timeout in ((signal.SIGHUP, 1.0), (signal.SIGTERM, 1.0), (signal.SIGKILL, 1.0)):
