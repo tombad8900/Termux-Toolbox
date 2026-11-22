@@ -662,3 +662,12 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - فشل compileDebugKotlin بعد إصلاح PATH لأن `$PATH` كُتب داخل Kotlin strings دون escaping، ففسره Kotlin كمرجع متغير غير معرّف.
 - تم تهريب علامة الدولار في نصوص Kotlin (`\$PATH`) بحيث يصل `$PATH` حرفيًا إلى shell، مع الإبقاء على توسعة متغيرات Kotlin المقصودة مثل `transfer.id` وURI.
 - هذا تصحيح صياغة Kotlin فقط؛ لم يُبنَ APK بعد.
+
+## 2026-11-23 — استبدال نقل Quick Tools بعد رفض ContentProvider
+- سبب العطل المؤكد من مخرجات الهاتف: أوامر `/system/bin/content read/write` التي ينفذها Termux تحتاج `ACCESS_CONTENT_PROVIDERS_EXTERNALLY`، ولا يمنحها Android لتطبيق Termux. المشكلة كانت في قناة النقل، لذلك كانت ستؤثر على فحص IPTV والروابط وإدارة الإضافات وتثبيت الحزمة.
+- أضيف `QuickToolsSocketTransfer.kt`: اتصال TCP أحادي الاستخدام مربوط حصريًا بـ`127.0.0.1`، بمنفذ مؤقت ورمز عشوائي 256-bit، وتأطير بطول محدد وحدود قصوى للمدخلات والنتائج، مع إغلاق وتنظيف بعد العملية.
+- أضيف `QuickToolsBundleArchive.kt` لبناء ZIP من أصول APK. أصبح Installer يرسل الحزمة عبر قناة loopback ويتحقق من manifest وSHA-256 قبل استبدال `tools/builtin` مع إبقاء `tools/user`.
+- تم تحويل تشغيل الأدوات وتمرير كود مدير الإضافات من ContentProvider إلى socket/stdin/stdout. معاملات RUN_COMMAND لا تحمل مدخل المستخدم أو روابط IPTV؛ تحتوي فقط على عنوان loopback ورمز جلسة عشوائي وأمر Python.
+- أزيل Provider من AndroidManifest وحُذف ملف `QuickToolsBundleProvider.kt`. لم تُمس ملفات الطرفية أو الجسر المحلي.
+- تحقق ساكن في بيئة المراجعة: اجتاز نص عميل Python ونص Installer اختبار syntax؛ نجح اختبار loopback end-to-end لمدخل UTF-8 ومخرجي stdout/stderr؛ نجح اختبار تثبيت ZIP تجريبي مع التحقق من hash والحفاظ على ملف موجود داخل `tools/user`.
+- **المتبقي:** لم يُشغّل Gradle بعد هذه التغييرات ولم يُختبر اتصال Termux الحقيقي على الهاتف. نتيجة `BUILD SUCCESSFUL` التي أرسلها المستخدم كانت للبناء السابق قبل هذا التعديل، ولا تثبت هذا الإصلاح. يلزم py_compile واختبار Quick Tools ثم assembleDebug على Termux، وبعد تثبيت APK اختبار فحص رابط IPTV ورابط عادي ثم حفظ نتيجة.
