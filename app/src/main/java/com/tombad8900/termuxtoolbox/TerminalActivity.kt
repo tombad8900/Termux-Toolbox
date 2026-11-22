@@ -476,22 +476,18 @@ class TerminalActivity : Activity() {
 
     private fun requestNewSession() {
         val nameInput = android.widget.EditText(this).apply {
-            hint = "مثال: حذف إعلانات الأسطورة"
+            hint = "اسم اختياري — مثال: جلسة العمل"
             setSingleLine(true)
             filters = arrayOf(android.text.InputFilter.LengthFilter(40))
         }
 
         AlertDialog.Builder(this)
-            .setTitle("اسم الجلسة")
+            .setTitle("اسم الجلسة (اختياري)")
             .setView(nameInput)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("إنشاء") { _, _ ->
-                val label = nameInput.text.toString().trim()
-                if (label.isBlank()) {
-                    showStatus("اكتب اسمًا للجلسة أولًا.")
-                } else {
-                    createSession(TermuxCommand.TERMUX_HOME, label)
-                }
+                val label = nameInput.text.toString().trim().takeIf { it.isNotBlank() }
+                createSession(TermuxCommand.TERMUX_HOME, label)
             }
             .show()
     }
