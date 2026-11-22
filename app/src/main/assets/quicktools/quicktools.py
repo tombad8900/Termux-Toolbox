@@ -4,13 +4,14 @@ import argparse
 import ast
 import importlib.util
 import json
+import os
 import re
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-USER_PLUGINS = ROOT.parent / "user"
+USER_PLUGINS = Path(os.environ.get("QUICKTOOLS_USER_DIR", str(ROOT.parent / "user")))
 ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
 
 def load_plugins():
