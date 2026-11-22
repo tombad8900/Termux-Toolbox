@@ -499,7 +499,7 @@ class TerminalActivity : Activity() {
         return savedSessionsPrefs().edit().putString("sessions", array.toString()).commit()
     }
 
-    private fun removeSavedSession(name: String) {
+    private fun removeSavedSession(name: String): Boolean {
         val array = org.json.JSONArray()
         readSavedSessions().filterNot { it.name == name }.forEach {
             array.put(
@@ -509,7 +509,7 @@ class TerminalActivity : Activity() {
                     .put("label", it.label)
             )
         }
-        savedSessionsPrefs().edit().putString("sessions", array.toString()).commit()
+        return savedSessionsPrefs().edit().putString("sessions", array.toString()).commit()
     }
 
     private fun restoreSavedSession(item: SavedTerminalSession) {
@@ -565,7 +565,7 @@ class TerminalActivity : Activity() {
             ))
         }.getOrDefault(false)
         if (!recorded) {
-            showStatus("تعذر حفظ بيانات التعافي؛ لم تُنشأ جلسة قد يصعب استعادتها.")
+            showStatus("تعذر تسجيل الجلسة للتعافي (قد تكون السعة أربع جلسات ممتلئة)؛ لم تُنشأ جلسة جديدة.")
             return
         }
         openingSessions++
@@ -736,27 +736,27 @@ class TerminalActivity : Activity() {
                     .setMessage("سيُحذف اسمها من قائمة التطبيق فقط، ولن تُنهى جلسة tmux نفسها.")
                     .setNegativeButton("إلغاء", null)
                     .setPositiveButton("إزالة") { _, _ ->
-                        removeSavedSession(item.name)
                         val openedId = sessionPersistentNames.entries.firstOrNull {
                             it.value == item.name
                         }?.key
-                        var recoveryRecordOk = true
-                        if (openedId != null) {
-                            val openedCwd = sessionDirectories[openedId]
-                            if (openedCwd != null) {
-                                recoveryRecordOk = transientSessionStore.put(
-                                    TransientTerminalSession(
-                                        item.name, openedCwd,
-                                        sessionNames[openedId] ?: item.label,
-                                        System.currentTimeMillis()
-                                    )
-                                )
-                            }
-                        }
-                        showStatus(
-                            if (recoveryRecordOk) "أُزيلت من القائمة. جلسة tmux لم تُحذف."
-                            else "أُزيل الاسم من القائمة، لكن تعذر تسجيل الجلسة المفتوحة للتعافي."
+                        val recoveryCwd = openedId?.let { sessionDirectories[it] } ?: item.cwd
+                        val recoveryLabel = openedId?.let { sessionNames[it] } ?: item.label
+                        val recoveryRecordOk = transientSessionStore.put(
+                            TransientTerminalSession(
+                                item.name, recoveryCwd, recoveryLabel,
+                                System.currentTimeMillis()
+                            )
                         )
+                        if (!recoveryRecordOk) {
+                            showStatus("تعذر تسجيل الجلسة للتعافي؛ بقيت في قائمة الجلسات المحفوظة.")
+                            return@setPositiveButton
+                        }
+                        if (!removeSavedSession(item.name)) {
+                            transientSessionStore.remove(item.name)
+                            showStatus("تعذر تحديث قائمة الجلسات؛ لم تتغير حالة الجلسة.")
+                            return@setPositiveButton
+                        }
+                        showStatus("أُزيلت من القائمة. جلسة tmux لم تُحذف.")
                         dialog.dismiss()
                     }
                     .show()
