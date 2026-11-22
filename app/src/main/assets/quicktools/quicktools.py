@@ -76,7 +76,7 @@ def main():
     except Exception as exc:
         message = str(exc) if isinstance(exc, ValueError) else "تعذر تنفيذ الأداة"
         print(json.dumps({"ok": False, "summary": message, "output": ""}, ensure_ascii=False))
-        return 1
+        return 0
 
 if __name__ == "__main__":
     raise SystemExit(main())
