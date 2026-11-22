@@ -66,22 +66,22 @@ class TerminalKeepAliveService : Service() {
 
     override fun onBind(intent: Intent?): IBinder = binder
 
-    fun setListener(value: TerminalSessionListener?) {
+    internal fun setListener(value: TerminalSessionListener?) {
         listener = value
     }
 
-    fun setBridgeEndpoint(value: TermuxBridgeEndpoint) {
+    internal fun setBridgeEndpoint(value: TermuxBridgeEndpoint) {
         endpoint = value
     }
 
-    fun bridgeEndpoint(): TermuxBridgeEndpoint? = endpoint
+    internal fun bridgeEndpoint(): TermuxBridgeEndpoint? = endpoint
 
-    fun sessionSnapshot(): List<TerminalSessionInfo> =
+    internal fun sessionSnapshot(): List<TerminalSessionInfo> =
         sessions.values.map { it.info }.sortedBy { it.label }
 
-    fun hasSessions(): Boolean = sessions.isNotEmpty()
+    internal fun hasSessions(): Boolean = sessions.isNotEmpty()
 
-    fun openSession(
+    internal fun openSession(
         bridge: TermuxBridgeEndpoint,
         cwd: String,
         persistentName: String,
@@ -141,7 +141,7 @@ class TerminalKeepAliveService : Service() {
         }
     }
 
-    fun sendInput(sessionId: String, base64Data: String) {
+    internal fun sendInput(sessionId: String, base64Data: String) {
         val owned = sessions[sessionId] ?: return
         if (base64Data.length <= 90000) {
             runCatching { Base64.decode(base64Data, Base64.DEFAULT) }
@@ -151,14 +151,14 @@ class TerminalKeepAliveService : Service() {
         owned.pty.sendInput(base64Data)
     }
 
-    fun resize(sessionId: String, rows: Int, cols: Int) {
+    internal fun resize(sessionId: String, rows: Int, cols: Int) {
         sessions[sessionId]?.pty?.resize(rows, cols)
     }
 
-    fun readLatestOutput(sessionId: String): String? =
+    internal fun readLatestOutput(sessionId: String): String? =
         sessions[sessionId]?.capture?.readLatestText()
 
-    fun destroyPersistentSession(
+    internal fun destroyPersistentSession(
         persistentName: String,
         callback: (Boolean, String?) -> Unit
     ) {
