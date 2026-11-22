@@ -96,3 +96,19 @@
 - **الخطوة التالية المطلوبة:** مزامنة هذا الفرع على Termux، تشغيل `python scripts/test-quicktools.py`، ثم `gradle --no-daemon :app:assembleDebug`. لا تثبّت APK قبل نجاح البناء. بعد ذلك اختبر أولًا تثبيت الحزمة وظهور الأدوات، ثم تشغيل List Cleaner على ملف صغير، ثم نقل نتيجة وحفظها. لا تختبر قتل Termux.
 - **حالة غير مثبتة:** لم يُجر بناء Gradle أو اختبار جهاز لهذه التغييرات بعد. لم يثبت بعد عمل URI grant و`/system/bin/content read/write` على Termux. إذا فشل اختبار Provider، أوقف التوسع في الميزات وأصلح النقل أولًا.
 - لا توجد متابعة مهام أو خدمة خلفية جديدة؛ التشغيل مباشر فقط. لا تغييرات على TerminalActivity أو KeepAlive أو الجسر المحلي.
+
+## 2026-11-23 — Quick Tools handoff
+
+- فرع العمل الحالي: `feature/quick-tools-20261123`.
+- تمت إضافة شاشة `QuickToolsActivity` وربطها من `MainActivity`.
+- الملفات الجديدة الأساسية: `QuickToolsBundleProvider.kt`, `QuickToolsInstaller.kt`, `QuickToolsActivity.kt`, وأصول Python في `app/src/main/assets/quicktools/`.
+- محرك Python `quicktools.py` يكتشف الوحدات المدمجة والإضافات التي يضعها المستخدم في `~/.local/share/termux-toolbox/quick-tools/tools/user/`.
+- ملفات الأدوات المدمجة المستقلة: `iptv_checker.py`, `link_checker.py`, `format_converter.py`, `list_cleaner.py`.
+- الحزمة إصدار 2، وملف manifest يحوي SHA-256 لكل وحدة. Installer يستبدل مجلد builtin فقط ولا يلمس مجلد user.
+- مدخلات ونتائج الأداة تنتقل عبر Provider؛ لا توضع بيانات IPTV في RUN_COMMAND arguments. تُمسح خانة الإدخال فور بدء التنفيذ، ويُزال مخزن النقل المؤقت بعد فتحه.
+- لم يجرِ بعد Gradle build أو اختبار Android/Termux. فحص ContentProvider transfer على الجهاز لا يزال شرطًا قبل الاعتماد.
+- اختبار regression: `scripts/test-quicktools.py` (يجب تشغيله على نسخة المصدر المتزامنة في Termux).
+- أمر التحقق المقترح بعد مزامنة الفرع:
+  `python -m py_compile app/src/main/assets/quicktools/*.py scripts/test-quicktools.py && python scripts/test-quicktools.py`
+- ثم نفّذ `gradle assembleDebug`، ولا تتابع إلى تثبيت APK إذا فشل البناء.
+- لا تغيّر `TerminalActivity`, `TerminalKeepAliveService`, `TermuxLocalBridgeClient` أو الجسر Python.
