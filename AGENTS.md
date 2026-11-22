@@ -46,3 +46,4 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - On reattach, stop only a stale Toolbox-owned pipe, clean its recorded FIFO, and create a new private FIFO. On detach/close, stop the owned pipe and remove its FIFO.
 - Keep onOutput for terminal rendering and onCapture for TerminalCommandCapture.accept; do not feed both streams into the same capture parser.
 - Verify Python syntax, bridge protocol, restore behavior, high-volume output, UTF-8, and interactive TUI behavior before calling this transport complete.
+- The focused device integration test is scripts/test-termux-local-bridge-capture.py; run it on Termux with tmux installed after py_compile. It verifies the private FIFO capture path, multiline UTF-8 output, large output, and reattachment.
