@@ -851,7 +851,11 @@ class TerminalActivity : Activity() {
             mainHandler.post {
                 if (destroyed || !sessions.containsKey(sessionId)) return@post
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val captureLog = commandCaptures[sessionId]?.readDiagnostics().orEmpty()
+                val capture = commandCaptures[sessionId]
+                // Generate RAW/CLEANED diagnostic snapshots before reading them.
+                // readLatestText() flushes the active capture and writes both sidecar files.
+                val captureSnapshot = runCatching { capture?.readLatestText() }.getOrNull().orEmpty()
+                val captureLog = capture?.readDiagnostics().orEmpty()
                 val captureFile = File(cacheDir, "terminal-command-${sessionId}.txt")
                 val rawDiagnostic = runCatching {
                     File(captureFile.parentFile, captureFile.name + ".rawdiag")
