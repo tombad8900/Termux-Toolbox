@@ -80,7 +80,7 @@ private object QuickToolsTransfers {
             }
             "input" -> {
                 if (mode != "r") throw FileNotFoundException("Read only")
-                val data = inputs[id] ?: throw FileNotFoundException("Input expired")
+                val data = inputs.remove(id) ?: throw FileNotFoundException("Input expired")
                 val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
                 Thread({
                     try { ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { it.write(data) } }
