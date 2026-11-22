@@ -596,3 +596,15 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - تحقق Python محليًا من syntax وتنظيف 100,000 سطر إلى 100 عنصر، وتحويل M3U إلى JSON، واكتشاف plugin تجريبي. هذه اختبارات منطق Python فقط.
 - **غير متحقق بعد:** Gradle build، تثبيت APK، توفر `/system/bin/content` على جهاز Termux، منح URI الفعلي، نقل المدخلات/النتائج عبر Provider، وفحص الشبكة/التصدير على الهاتف. لا يُعلن اكتمال الميزة قبل هذه الاختبارات.
 - لم تُعدّل الطرفية أو خدمة استمرارها أو الجسر المحلي.
+
+## 2026-11-23 — Quick Tools: plugin architecture and isolated bundle
+
+- أضيفت شاشة Quick Tools وربطها بالصفحة الرئيسية دون تعديل الطرفية أو الجسر المحلي أو خدمة استمرار الطرفية.
+- أضيف ContentProvider خاص لنقل الحزمة والمدخلات والنتائج عبر URIs عشوائية قصيرة العمر وممنوحة لحزمة Termux فقط.
+- أضيف Installer يتحقق من قائمة ملفات الحزمة وSHA-256، ويستبدل `tools/builtin` ذريًا مع إبقاء `tools/user` كما هو.
+- فُصلت الأدوات الأربع إلى ملفات Python مستقلة: IPTV checker وLink checker وFormat converter وList cleaner. محرك التشغيل يكتشف الإضافات ولا يحتوي منطق الأدوات المدمجة.
+- أضيفت اختبارات regression غير متصلة بالشبكة لفحص manifest وregistry وتنظيف 100 ألف سطر وتحويل M3U إلى JSON وإخفاء بيانات IPTV.
+- تم التحقق من صياغة النسخ المطابقة من وحدات Python وتشغيل الحالات الأساسية محليًا في بيئة التحليل؛ هذا ليس تشغيلًا على ملفات Termux الفعلية ولا اختبارًا على الهاتف.
+- لم يُنفذ Gradle build، ولم يُختبر ContentProvider أو `content read/write` على الجهاز. لا يوجد APK نهائي بعد.
+- الفرع: `feature/quick-tools-20261123`.
+- الخطوة التالية: مزامنة الفرع في Termux، تشغيل `py_compile` واختبار Quick Tools، ثم Gradle build واختبار نقل Provider على الهاتف. لا تُعلن الميزة مكتملة قبل نجاح هذه الخطوات.
