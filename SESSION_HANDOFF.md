@@ -85,3 +85,14 @@
 - APK المثبت مطابق ببصمة SHA-256 لملف `Termux-Toolbox-Scrollback-Restore.apk` القديم، وليس دليلًا على تثبيت تغييرات التعافي الحالية.
 - الخطوة التالية: بناء APK نهائي واحد من HEAD المتحقق، نسخه إلى Downloads باسم جديد، ثم فحص الحجم والبصمة. بعد التثبيت يقتصر الفحص اليدوي على الوظائف الأساسية والواجهة؛ لا يُدّعى إثبات process-death recovery قبل ملاحظته في الاستخدام الفعلي.
 - لم يُجرِ دمج أو PR، ولم يُشغّل checkpoint script محليًا عن بُعد.
+
+
+## Quick Tools — متابعة التنفيذ
+- الفرع الحالي: `feature/quick-tools-20261123`.
+- تمت إضافة شاشة مستقلة، Provider لنقل bundle/input/output عبر URI grants، Installer Offline، وPython runner للأدوات الأربع.
+- الحزمة الحالية: `app/src/main/assets/quicktools/manifest.json` و`quicktools.py`. بصمة SHA-256 في manifest ومتحقق منها مقابل محتوى الملف: `0bfd44f28063a3f37c6ff3e6d6c82424e8a4920348ab1c73126334ea8951cb0f`.
+- مجلدات Termux: `~/.local/share/termux-toolbox/quick-tools/tools/builtin` و`tools/user`. التحديث لا يلمس إضافات المستخدم.
+- اختبار Python المحلي نجح لمنظف 100k سطر، وتحويل M3U/JSON، واكتشاف plugin، وإخفاء بيانات الدخول. يوجد اختبار تكراري في `scripts/test-quicktools.py`.
+- **الخطوة التالية المطلوبة:** مزامنة هذا الفرع على Termux، تشغيل `python scripts/test-quicktools.py`، ثم `gradle --no-daemon :app:assembleDebug`. لا تثبّت APK قبل نجاح البناء. بعد ذلك اختبر أولًا تثبيت الحزمة وظهور الأدوات، ثم تشغيل List Cleaner على ملف صغير، ثم نقل نتيجة وحفظها. لا تختبر قتل Termux.
+- **حالة غير مثبتة:** لم يُجر بناء Gradle أو اختبار جهاز لهذه التغييرات بعد. لم يثبت بعد عمل URI grant و`/system/bin/content read/write` على Termux. إذا فشل اختبار Provider، أوقف التوسع في الميزات وأصلح النقل أولًا.
+- لا توجد متابعة مهام أو خدمة خلفية جديدة؛ التشغيل مباشر فقط. لا تغييرات على TerminalActivity أو KeepAlive أو الجسر المحلي.
