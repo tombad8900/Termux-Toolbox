@@ -150,7 +150,12 @@ class PtySession:
                         timeout=10
                     )
                     if created.returncode != 0:
-                        raise RuntimeError("could not create persistent tmux session")
+                        detail = (created.stdout or "").strip()
+                        raise RuntimeError(
+                            "could not create persistent tmux session" +
+                            (": " + detail[:240] if detail else
+                             " (tmux exit " + str(created.returncode) + ")")
+                        )
 
                     marked = subprocess.run(
                         [tmux, "set-option", "-t", persistent_name,
