@@ -27,7 +27,7 @@ if not os.path.isfile(SETSID):
 
 MAX_LINE = 1024 * 1024
 MAX_INPUT = 65536
-MAX_SESSIONS = 4
+MAX_SESSIONS = 8
 STOP = threading.Event()
 SESSIONS = {}
 SESSIONS_LOCK = threading.Lock()
@@ -301,6 +301,18 @@ class PtySession:
             self.read_thread.join(timeout=0.5)
 
 
+def prune_finished_sessions():
+    stale = []
+    with SESSIONS_LOCK:
+        for sid, item in list(SESSIONS.items()):
+            process = item.process
+            if item.finished.is_set() or (process is not None and process.poll() is not None):
+                SESSIONS.pop(sid, None)
+                stale.append(item)
+    for item in stale:
+        item.close()
+
+
 def termios_TIOCSWINSZ():
     import termios
     return termios.TIOCSWINSZ
@@ -400,6 +412,7 @@ def handle_client(conn, token):
                     profile = request.get("profile", True)
                     if not isinstance(profile, bool):
                         raise ValueError("profile must be boolean")
+                    prune_finished_sessions()
                     with SESSIONS_LOCK:
                         if len(SESSIONS) >= MAX_SESSIONS:
                             raise RuntimeError("maximum PTY sessions reached")
