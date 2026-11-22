@@ -28,6 +28,12 @@ internal class TerminalCommandCapture(private val file: File) {
         val input = String(bytes, Charsets.UTF_8)
         val hasLineBreak = input.any { it == '\n' || it == '\r' }
         val nonEmptyLines = input.split(Regex("[\\r\\n]+")).count { it.isNotBlank() }
+
+        // xterm may deliver the pasted block first and its final Enter as a
+        // separate CR-only onData event. That terminator belongs to the same
+        // paste and must not cancel batch capture before the final command runs.
+        if (nonEmptyLines == 0) return@synchronized
+
         batchMode = hasLineBreak && nonEmptyLines >= 2
         batchHasOutput = false
         if (batchMode) {
