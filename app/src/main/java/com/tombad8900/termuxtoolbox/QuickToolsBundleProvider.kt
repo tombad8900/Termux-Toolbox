@@ -46,14 +46,14 @@ private object QuickToolsTransfers {
         inputs[id] = data
         val uri = Uri.parse("content://${QuickToolsBundleProvider.AUTHORITY}/input/$id")
         context.grantUriPermission("com.termux", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return Transfer(id, uri)
+        return QuickToolsTransfer(id, uri)
     }
     fun output(context: Context): QuickToolsTransfer {
         val id = newId()
         outputs[id] = OutputTransfer()
         val uri = Uri.parse("content://${QuickToolsBundleProvider.AUTHORITY}/output/$id")
         context.grantUriPermission("com.termux", uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        return Transfer(id, uri)
+        return QuickToolsTransfer(id, uri)
     }
     fun await(id: String, timeoutMs: Long) = outputs[id]?.await(timeoutMs)
     fun removeBundle(id: String) { bundles.remove(id) }
