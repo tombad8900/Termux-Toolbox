@@ -120,7 +120,7 @@ class TermuxPtySession private constructor(
     }
 
     companion object {
-        fun listOwnedPersistentSessions(
+        internal fun listOwnedPersistentSessions(
             endpoint: TermuxBridgeEndpoint
         ): List<OwnedPersistentTerminalSession> {
             require(endpoint.port in 1024..65535)
