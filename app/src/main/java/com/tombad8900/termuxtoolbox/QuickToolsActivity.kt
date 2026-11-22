@@ -311,5 +311,5 @@ class QuickToolsActivity : Activity() {
     private fun top(dp: Int) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(dp) }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    companion object { private const val INSTALL_VERSION = 1 }
+    companion object { private const val INSTALL_VERSION = 2 }
 }
