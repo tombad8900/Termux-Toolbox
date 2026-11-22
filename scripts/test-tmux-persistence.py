@@ -14,6 +14,7 @@ SERVER = "app/src/main/assets/termux-local-bridge.py"
 TOKEN = "b" * 64
 TMUX = shutil.which("tmux") or os.path.join(os.environ.get("PREFIX", ""), "bin", "tmux")
 NAME = "tbx_test_" + uuid.uuid4().hex[:12]
+UNOWNED_NAME = "tbx_unowned_" + uuid.uuid4().hex[:12]
 
 
 class Client:
@@ -136,8 +137,12 @@ proc = subprocess.Popen(
 )
 first = second = None
 created = False
+unowned_created = False
 
 try:
+    subprocess.run([TMUX, "new-session", "-d", "-s", UNOWNED_NAME], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    unowned_created = True
     for _ in range(60):
         try:
             first = Client(port)
@@ -162,6 +167,7 @@ try:
     second = Client(port)
     discovered = second.list_owned()
     assert any(item.get("name") == NAME for item in discovered), discovered
+    assert not any(item.get("name") == UNOWNED_NAME for item in discovered), discovered
     assert all(item.get("name", "").startswith("tbx_") for item in discovered), discovered
     print("TOOLBOX_OWNED_SESSION_DISCOVERY_OK")
     second.create(os.path.expanduser("~"))
@@ -184,6 +190,10 @@ finally:
                 client.sock.close()
             except OSError:
                 pass
+
+    if unowned_created:
+        subprocess.run([TMUX, "kill-session", "-t", UNOWNED_NAME],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
 
     if created:
         subprocess.run(
