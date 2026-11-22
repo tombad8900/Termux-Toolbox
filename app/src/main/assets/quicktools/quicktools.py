@@ -52,7 +52,9 @@ def main():
         items = [{
             "id": key,
             "name": str(getattr(module, "TOOL_NAME", key)),
-            "description": str(getattr(module, "TOOL_DESCRIPTION", ""))
+            "description": str(getattr(module, "TOOL_DESCRIPTION", "")),
+            "source": "builtin" if Path(module.__file__).parent == ROOT else "user",
+            "filename": Path(module.__file__).name
         } for key, module in sorted(plugins.items())]
         print(json.dumps(items, ensure_ascii=False))
         return 0
