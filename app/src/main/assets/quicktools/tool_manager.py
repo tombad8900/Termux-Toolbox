@@ -54,11 +54,11 @@ def validate(code, expected_id=None):
         raise ValueError("يجب أن تحتوي الأداة على دالة run(raw, options)")
     return tool_id
 
-def backup(path):
+def backup(path, tool_id=None):
     if path.exists():
         BACKUPS.mkdir(parents=True, exist_ok=True, mode=0o700)
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        target = BACKUPS / (path.stem + "-" + stamp + "-" + str(time.time_ns())[-6:] + ".py")
+        target = BACKUPS / ((tool_id or path.stem) + "-" + stamp + "-" + str(time.time_ns())[-6:] + ".py")
         shutil.copy2(path, target)
         os.chmod(target, 0o600)
 
@@ -97,6 +97,7 @@ def main():
             backup(path)
             path.unlink()
         if disabled.exists():
+            backup(disabled, tool_id)
             disabled.unlink()
         print(json.dumps({"ok": True, "message": "تم حذف الإضافة"}, ensure_ascii=False))
     elif action in ("disable", "enable"):
