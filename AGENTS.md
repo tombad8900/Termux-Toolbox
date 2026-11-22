@@ -63,6 +63,7 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - Discover candidates through the authenticated local bridge. The bridge must independently verify the tmux `@termux_toolbox=1` ownership marker; a `tbx_` name alone is never proof of ownership.
 - Match discovered names against the app's transient registry. Do not enumerate, attach to, alter, or delete unregistered tmux sessions.
 - Recovery is user-confirmed. Use `restore_only=true`; never create a replacement shell when a candidate is missing.
+- The tmux integration test must exercise `restore_only=true` for a valid reattach and assert that missing/unowned targets are rejected without creating or altering sessions.
 - A failed or uncertain discovery/restore must preserve metadata and existing tmux sessions. Never clean up candidates automatically.
 - Keep `START_NOT_STICKY` unchanged unless separate evidence proves a lifecycle change is needed.
 - Device validation must distinguish source checks from real-world recovery. Do not claim process-death recovery is proven until naturally observed or explicitly tested on-device.
