@@ -158,3 +158,9 @@
 - أضيف `export PATH="/system/bin:$PATH"` إلى Installer وجميع مسارات `content read` المستخدمة في إدارة الإضافات وتشغيل الأدوات.
 - لا تغيير في ContentProvider أو الصلاحيات أو بروتوكول النقل.
 - لم يُبنَ APK الإصلاح ولم يُختبر على الجهاز بعد.
+
+
+### Quick Tools — تصحيح compileDebugKotlin بعد تعديل PATH
+- سبب فشل البناء: Kotlin فسّر `$PATH` داخل string templates كمرجع Kotlin، وليس كمتغير shell.
+- عُدّل Installer وموضعا النقل/التشغيل في Activity إلى `\$PATH` داخل مصدر Kotlin لإرسال `$PATH` حرفيًا إلى shell.
+- يلزم إعادة بناء APK على Termux؛ لم يُتحقق من نجاح التجميع بعد.
