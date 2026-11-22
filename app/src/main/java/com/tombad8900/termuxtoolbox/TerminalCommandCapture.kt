@@ -14,7 +14,9 @@ internal class TerminalCommandCapture(private val file: File) {
     private var active = false
     private var batchMode = false
     private var batchHasOutput = false
-    private val traceFile = File(file.parentFile, "TBX_CAPTURE.log")
+    private var startCount = 0
+    private var endCount = 0
+    private val traceFile = File(file.parentFile, "${file.name}.TBX_CAPTURE.log")
 
     init {
         runCatching { traceFile.writeText("") }
@@ -23,7 +25,7 @@ internal class TerminalCommandCapture(private val file: File) {
     private fun trace(message: String) {
         val line = "${System.currentTimeMillis()} file=${file.name} thread=${Thread.currentThread().name} $message"
         Log.d("TBX_CAPTURE", line)
-        runCatching { traceFile.appendText(line + "\\n") }
+        runCatching { traceFile.appendText(line + "\n") }
     }
 
     fun readDiagnostics(): String = synchronized(lock) {
@@ -93,12 +95,14 @@ internal class TerminalCommandCapture(private val file: File) {
             when {
                 startsWith(pending, startMarker) -> {
                     repeat(startMarker.size) { pending.removeAt(0) }
-                    trace("marker START activeBefore=$active batchMode=$batchMode batchHasOutput=$batchHasOutput pending=${pending.size}")
+                    startCount++
+                    trace("marker START count=$startCount activeBefore=$active batchMode=$batchMode batchHasOutput=$batchHasOutput pending=${pending.size}")
                     if (!active) beginCapture()
                 }
                 startsWith(pending, endMarker) -> {
                     repeat(endMarker.size) { pending.removeAt(0) }
-                    trace("marker END activeBefore=$active batchMode=$batchMode batchHasOutput=$batchHasOutput pending=${pending.size}")
+                    endCount++
+                    trace("marker END count=$endCount activeBefore=$active batchMode=$batchMode batchHasOutput=$batchHasOutput pending=${pending.size}")
                     finishCapture()
                 }
                 isPrefixOf(pending, startMarker) || isPrefixOf(pending, endMarker) -> return
@@ -154,12 +158,31 @@ internal class TerminalCommandCapture(private val file: File) {
 
     fun readLatestText(): String = synchronized(lock) {
         output?.flush()
-        if (!file.isFile) return@synchronized ""
-        val raw = String(file.readBytes(), Charsets.UTF_8)
-        stripTerminalEscapes(raw)
+        if (!file.isFile) {
+            trace("readLatestText missingFile=true active=$active batchMode=$batchMode batchHasOutput=$batchHasOutput startCount=$startCount endCount=$endCount")
+            return@synchronized ""
+        }
+
+        val rawBytes = file.readBytes()
+        val raw = String(rawBytes, Charsets.UTF_8)
+        val rawDiag = File(file.parentFile, file.name + ".rawdiag")
+        runCatching { rawDiag.writeBytes(rawBytes) }
+
+        val cleaned = stripTerminalEscapes(raw)
             .replace("\r\n", "\n")
             .replace('\r', '\n')
             .replace("\u0008", "")
+        val cleanDiag = File(file.parentFile, file.name + ".cleandiag")
+        runCatching { cleanDiag.writeText(cleaned, Charsets.UTF_8) }
+
+        trace(
+            "readLatestText active=$active batchMode=$batchMode batchHasOutput=$batchHasOutput " +
+                "startCount=$startCount endCount=$endCount " +
+                "rawBytes=${rawBytes.size} rawChars=${raw.length} " +
+                "cleanedBytes=${cleaned.toByteArray(Charsets.UTF_8).size} cleanedChars=${cleaned.length} " +
+                "cleanedEmpty=${cleaned.isBlank()} fileLength=${file.length()}"
+        )
+        cleaned
     }
 
     /**
