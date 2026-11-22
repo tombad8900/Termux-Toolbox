@@ -15,9 +15,9 @@ class QuickToolsInstaller(
         val shell = """
             set -eu
             mkdir -p "${TermuxCommand.TERMUX_HOME}/.cache"
-            trap 'rm -f "$archive"' EXIT
-            /system/bin/content read --uri '$uri' > "$archive"
-            python - "$archive" "$destination" <<'PY'
+            trap 'rm -f '${TermuxCommand.TERMUX_HOME}/.cache/quicktools-${transfer.id}.zip'' EXIT
+            /system/bin/content read --uri '${transfer.uri}' > '${TermuxCommand.TERMUX_HOME}/.cache/quicktools-${transfer.id}.zip'
+            python - '${TermuxCommand.TERMUX_HOME}/.cache/quicktools-${transfer.id}.zip' '${TermuxCommand.TERMUX_HOME}/.local/share/termux-toolbox/quick-tools' <<'PY'
             import hashlib, json, os, shutil, sys, uuid, zipfile
             archive, base = sys.argv[1], sys.argv[2]
             tools = os.path.join(base, "tools")
