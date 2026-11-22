@@ -604,7 +604,7 @@ def handle_client(conn, token):
                         raise RuntimeError("tmux is not installed or executable")
                     listed = subprocess.run(
                         [tmux, "list-sessions", "-F",
-                         "#{session_name}\\t#{@termux_toolbox}\\t#{session_path}"],
+                         "#{session_name}\t#{@termux_toolbox}\t#{session_path}"],
                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                         stderr=subprocess.PIPE, text=True, timeout=5
                     )
@@ -612,7 +612,7 @@ def handle_client(conn, token):
                         raise RuntimeError("could not inspect tmux sessions")
                     owned = []
                     for line in listed.stdout.splitlines():
-                        parts = line.split("\\t", 2)
+                        parts = line.split("\t", 2)
                         if len(parts) != 3:
                             continue
                         name, marker, cwd = parts
