@@ -571,3 +571,15 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - مراجعة Kotlin والجسر أكدت أن الاستعادة تمرر restoreOnly=true إلى bridge، لكن اختبار tmux السابق كان يعيد الاتصال دون تفعيل هذا العلم؛ لذلك لم يكن يثبت قيد عدم إنشاء Shell بديلة.
 - أضيفت حالات اختبار صريحة: رفض إعادة ربط جلسة tmux غير مملوكة مع التأكد من بقائها، ورفض جلسة غير موجودة مع التأكد من عدم إنشائها. كما أصبحت إعادة الاتصال الرئيسية في الاختبار تستخدم restore_only=true.
 - لم يتغير كود الإنتاج. يلزم تشغيل الاختبار على Termux لإثبات الحالات الجديدة قبل البناء.
+
+
+## 2026-11-22 — التحقق النهائي قبل بناء نسخة التعافي
+- نسخة Termux المحلية نظيفة بعد إزالة آثار Python/Gradle المولدة؛ لم تظهر أسطر من `git status --short`.
+- HEAD المحلي الذي أكده المستخدم: `5b0545c91227389953013173c5a8da076c0fc947`.
+- نجح `python -m py_compile` للـ bridge واختباري tmux وFIFO.
+- نجح اختبار tmux الموسع: `RESTORE_ONLY_REFUSES_UNOWNED_SESSION_OK` و`RESTORE_ONLY_REFUSES_MISSING_SESSION_OK` و`TMUX_SESSION_SURVIVED_PTY_DISCONNECT` و`TOOLBOX_OWNED_SESSION_DISCOVERY_OK` و`TMUX_SHELL_STATE_RESTORED_OK` و`TMUX_SCROLLBACK_REPLAY_OK` و`TMUX_PERSISTENCE_TEST_OK`.
+- نجح اختبار FIFO: `TMUX_FIFO_CAPTURE_MULTILINE_UTF8_OK` و`TMUX_FIFO_CAPTURE_LARGE_OUTPUT_OK` و`TMUX_FIFO_CAPTURE_RESTORE_OK` و`TMUX_FIFO_CAPTURE_CLEANUP_OK`.
+- نجح `gradle --no-daemon :app:compileDebugKotlin` بنتيجة `BUILD SUCCESSFUL`؛ ظهرت تحذيرات deprecation فقط.
+- بصمة APK المثبت تطابق تمامًا ملف `Termux-Toolbox-Scrollback-Restore.apk` الموجود في Downloads: `42ad0cfb13973df600c21b4252024f230441ab8537923ddc912abe39dab8f985`. هذه نسخة سابقة ولا تثبت احتواءها على تغييرات التعافي عند HEAD أعلاه.
+- لم يُبنَ APK جديد بعد. لم يُثبت أو يُختبر التعافي من قتل عملية Android؛ تبقى هذه نقطة مراقبة في الاستخدام الطبيعي.
+- لا دمج إلى `main` ولا PR.
