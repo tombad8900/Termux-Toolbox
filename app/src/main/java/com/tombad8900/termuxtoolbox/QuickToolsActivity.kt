@@ -72,7 +72,7 @@ class QuickToolsActivity : Activity() {
         page.addView(modeSpinner, top(4))
         targetLabel = text("صيغة التحويل", 13, true, 0xFF334155.toInt())
         page.addView(targetLabel, top(10))
-        targetSpinner = spinner(listOf("JSON", "CSV", "TXT"))
+        targetSpinner = spinner(listOf("M3U", "JSON", "CSV", "TXT"))
         page.addView(targetSpinner, top(4))
 
         page.addView(text("أدخل النص أو الروابط أو قائمة IPTV", 13, true, 0xFF334155.toInt()), top(16))
@@ -197,7 +197,7 @@ class QuickToolsActivity : Activity() {
         status.text = "جارٍ تنفيذ ${tool.name}..."
         output.text = "جارٍ المعالجة..."
         val mode = if (modeSpinner.selectedItemPosition == 1) "full" else "sample"
-        val target = listOf("json", "csv", "txt").getOrElse(targetSpinner.selectedItemPosition) { "json" }
+        val target = listOf("m3u", "json", "csv", "txt").getOrElse(targetSpinner.selectedItemPosition) { "m3u" }
         val inputUri = inTransfer.uri.toString()
         val outputUri = outTransfer.uri.toString()
         val shell = "set -o pipefail; /system/bin/content read --uri '$inputUri' | python \"\$HOME/.local/share/termux-toolbox/quick-tools/tools/builtin/quicktools.py\" --tool '${tool.id}' --timeout 8 --threads 20 --mode '$mode' --sample-size 50 --target '$target' | /system/bin/content write --uri '$outputUri'"
