@@ -15,7 +15,7 @@ SECRET_KEYS = {"password","pass","passwd","pwd","token","auth","key","api_key","
 
 def mask_url(url):
  try:
-  p=urlsplit(url.strip()); q=[(k,"***" if k.lower() in SECRET_KEYS else v) for k,v in parse_qsl(p.query,keep_blank_values=True)]
+  p=urlsplit(url.strip()); q=[(k,"***" if any(s in k.lower() for s in ("pass","pwd","token","auth","key","user","secret","session")) else v) for k,v in parse_qsl(p.query,keep_blank_values=True)]
   host=p.hostname or ""
   if p.port: host += ":"+str(p.port)
   if p.username or p.password: host="***@"+host
