@@ -173,16 +173,29 @@ class PtySession:
                     )
                     if marker.returncode != 0 or marker.stdout.strip() != "1":
                         raise RuntimeError("session exists but is not owned by Termux Toolbox")
-                    # Best-effort tmux scrollback snapshot for a fresh xterm
-                    # after the Android app/service process has been lost.
-                    snapshot = subprocess.run(
-                        [tmux, "capture-pane", "-p", "-e", "-S", "-",
-                         "-t", "=" + persistent_name],
-                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                        stderr=subprocess.DEVNULL, timeout=5
-                    )
-                    if snapshot.returncode == 0:
-                        self.recovery_output = snapshot.stdout[-256 * 1024:]
+                    # Capture from the exact pane originally registered by
+                    # Toolbox, never whichever pane happens to be active now.
+                    if self.capture_enabled:
+                        pane_option = subprocess.run(
+                            [tmux, "show-options", "-qv", "-t", persistent_name,
+                             "@termux_toolbox_capture_pane"],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, timeout=5
+                        )
+                        pane_id = pane_option.stdout.strip()
+                        if (pane_option.returncode != 0 or
+                                not re.fullmatch(r"%[0-9]+", pane_id)):
+                            raise RuntimeError(
+                                "saved terminal session has no compatible capture pane; create a fresh session"
+                            )
+                        snapshot = subprocess.run(
+                            [tmux, "capture-pane", "-p", "-e", "-S", "-",
+                             "-t", pane_id],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, timeout=5
+                        )
+                        if snapshot.returncode == 0:
+                            self.recovery_output = snapshot.stdout[-256 * 1024:]
                 else:
                     if restore_only:
                         raise RuntimeError("persistent session not found; restore refused")
