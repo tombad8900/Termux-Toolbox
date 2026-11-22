@@ -77,6 +77,7 @@ class TerminalActivity : Activity() {
     private var openingSessions = 0
     private val queuedDirectories = mutableListOf<PendingTerminalSession>()
     private var destroyed = false
+    private var keepAliveRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,7 +86,24 @@ class TerminalActivity : Activity() {
         window.navigationBarColor = Color.rgb(11, 18, 32)
         commandClient = TermuxCommandClient(this)
         localBridgeClient = TermuxLocalBridgeClient(this, commandClient)
+        startTerminalKeepAlive()
         buildTerminalUi()
+    }
+
+
+    private fun startTerminalKeepAlive() {
+        val intent = Intent(this, TerminalKeepAliveService::class.java)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            keepAliveRequested = true
+        } catch (e: Exception) {
+            keepAliveRequested = false
+            Log.e("TBX_KEEPALIVE", "Could not start terminal foreground service", e)
+        }
     }
 
     private fun buildTerminalUi() {
@@ -993,6 +1011,10 @@ class TerminalActivity : Activity() {
         captureEnabledSessions.clear()
         ioExecutor.shutdownNow()
         if (::commandClient.isInitialized) commandClient.close()
+        if (keepAliveRequested) {
+            stopService(Intent(this, TerminalKeepAliveService::class.java))
+            keepAliveRequested = false
+        }
         if (::terminalWeb.isInitialized) {
             terminalWeb.removeJavascriptInterface("NativeTerminal")
             terminalWeb.stopLoading()
