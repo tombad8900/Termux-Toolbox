@@ -35,7 +35,7 @@ class QuickToolsInstaller(
                         raise ValueError("Unexpected bundle contents")
                     manifest = json.loads(z.read("manifest.json").decode("utf-8"))
                     files = manifest.get("files")
-                    if manifest.get("version") != 2 or not isinstance(files, dict) or not files:
+                    if manifest.get("version") != 3 or not isinstance(files, dict) or not files:
                         raise ValueError("Bundle manifest mismatch")
                     if names != set(files) | {"manifest.json"}:
                         raise ValueError("Bundle file list mismatch")
