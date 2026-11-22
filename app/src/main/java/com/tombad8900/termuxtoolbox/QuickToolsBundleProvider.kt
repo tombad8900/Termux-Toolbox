@@ -48,6 +48,7 @@ private object QuickToolsTransfers {
     fun await(id: String, timeoutMs: Long) = try {
         outputs[id]?.get(timeoutMs, TimeUnit.MILLISECONDS)
     } catch (_: Exception) { null }
+    fun removeBundle(id: String) { bundles.remove(id) }
     fun removeInput(id: String) { inputs.remove(id) }
     fun removeOutput(id: String) { outputs.remove(id) }
 
@@ -119,6 +120,7 @@ class QuickToolsBundleProvider : ContentProvider() {
         fun createInput(context: Context, data: ByteArray) = QuickToolsTransfers.input(context, data)
         fun createOutput(context: Context) = QuickToolsTransfers.output(context)
         fun awaitOutput(id: String, timeoutMs: Long = 15_000) = QuickToolsTransfers.await(id, timeoutMs)
+        fun removeBundle(id: String) = QuickToolsTransfers.removeBundle(id)
         fun removeInput(id: String) = QuickToolsTransfers.removeInput(id)
         fun removeOutput(id: String) = QuickToolsTransfers.removeOutput(id)
         fun revoke(context: Context, uri: Uri, flags: Int) { try { context.revokeUriPermission(uri, flags) } catch (_: Exception) { } }
