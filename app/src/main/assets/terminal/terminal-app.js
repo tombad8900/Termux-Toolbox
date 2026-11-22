@@ -22,7 +22,7 @@ function diagnosticNewlines(value){
 }
 function renderInputDiagnostics(){
  if(!diagnosticBody)return;
- diagnosticBody.textContent=inputDiagnostic.entries.slice(-18).join('\\n');
+ diagnosticBody.textContent=inputDiagnostic.entries.slice(-18).join('\n');
  diagnosticSummary.textContent='onData: '+inputDiagnostic.calls+' | chars: '+inputDiagnostic.totalChars+
   ' | CR: '+inputDiagnostic.totalCR+' | LF: '+inputDiagnostic.totalLF;
  diagnosticBody.scrollTop=diagnosticBody.scrollHeight;
@@ -41,13 +41,18 @@ function setupInputDiagnostics(){
  header.style.cssText='display:flex;align-items:center;gap:10px;margin-bottom:4px;';
  const title=document.createElement('strong');title.textContent='INPUT DIAGNOSTICS (temporary)';
  diagnosticSummary=document.createElement('span');diagnosticSummary.style.cssText='flex:1;text-align:right;color:#facc15;';
+ const copy=document.createElement('button');copy.textContent='COPY';
+ copy.style.cssText='border:0;border-radius:4px;padding:3px 7px;background:#1d4ed8;color:white;font-size:10px;';
+ copy.addEventListener('click',()=>{if(window.NativeTerminal&&window.NativeTerminal.copyDiagnosticText){
+  window.NativeTerminal.copyDiagnosticText(window.ToolboxTerminal.activeSessionId||'',
+   'SUMMARY '+diagnosticSummary.textContent+'\n'+inputDiagnostic.entries.join('\n'));}});
  const clear=document.createElement('button');clear.textContent='CLEAR';
  clear.style.cssText='border:0;border-radius:4px;padding:3px 7px;background:#334155;color:white;font-size:10px;';
  clear.addEventListener('click',()=>{
   inputDiagnostic.entries=[];inputDiagnostic.calls=0;inputDiagnostic.totalChars=0;
   inputDiagnostic.totalCR=0;inputDiagnostic.totalLF=0;renderInputDiagnostics();
  });
- header.append(title,diagnosticSummary,clear);
+ header.append(title,diagnosticSummary,copy,clear);
  diagnosticBody=document.createElement('pre');
  diagnosticBody.style.cssText='margin:0;max-height:112px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;';
  diagnosticPanel.append(header,diagnosticBody);document.body.appendChild(diagnosticPanel);
@@ -110,7 +115,9 @@ window.ToolboxTerminal={
   fitOne(id,item);term.focus();
  },
  write:function(id,encoded){const item=sessions.get(id);if(item)item.term.write(decodeBase64(encoded));},
+ activeSessionId:null,
  activate:function(id){
+  this.activeSessionId=id;
   sessions.forEach((item,key)=>item.panel.classList.toggle('active',key===id));
   const item=sessions.get(id);if(item){
    fitOne(id,item);item.term.refresh(0,item.term.rows-1);item.term.focus();
