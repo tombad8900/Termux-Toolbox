@@ -387,25 +387,29 @@ class PtySession:
             self.capture_fd = None
 
     def _stop_capture_pipe(self):
-        if self.capture_tmux and self.capture_pane:
-            owner = self._tmux_run([
-                "show-options", "-qv", "-p", "-t", self.capture_pane,
-                "@termux_toolbox_capture_pipe"
-            ])
-            if owner.returncode == 0 and owner.stdout.strip() == self.sid:
-                self._tmux_run(["pipe-pane", "-t", self.capture_pane])
-                self._tmux_run([
-                    "set-option", "-p", "-u", "-t", self.capture_pane,
+        try:
+            if self.capture_tmux and self.capture_pane:
+                owner = self._tmux_run([
+                    "show-options", "-qv", "-p", "-t", self.capture_pane,
                     "@termux_toolbox_capture_pipe"
                 ])
-                self._tmux_run([
-                    "set-option", "-p", "-u", "-t", self.capture_pane,
-                    "@termux_toolbox_capture_fifo"
-                ])
-        self._close_capture_reader()
-        self._cleanup_fifo_path(self.capture_fifo_path)
-        self.capture_fifo_path = None
-        self.capture_fifo_dir = None
+                if owner.returncode == 0 and owner.stdout.strip() == self.sid:
+                    self._tmux_run(["pipe-pane", "-t", self.capture_pane])
+                    self._tmux_run([
+                        "set-option", "-p", "-u", "-t", self.capture_pane,
+                        "@termux_toolbox_capture_pipe"
+                    ])
+                    self._tmux_run([
+                        "set-option", "-p", "-u", "-t", self.capture_pane,
+                        "@termux_toolbox_capture_fifo"
+                    ])
+        except (OSError, subprocess.SubprocessError):
+            pass
+        finally:
+            self._close_capture_reader()
+            self._cleanup_fifo_path(self.capture_fifo_path)
+            self.capture_fifo_path = None
+            self.capture_fifo_dir = None
 
     def start_reader(self, conn, send_lock):
         self.read_thread = threading.Thread(
