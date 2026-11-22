@@ -54,7 +54,8 @@ def parse_m3u(text):
 
 def _read(raw):
     source = raw.lstrip("\ufeff").lstrip()
-    if source.startswith("#EXTM3U") or "#EXTINF" in source[:2000]:
+    first_line = next((line.strip() for line in source.splitlines() if line.strip()), "")
+    if first_line.startswith("#EXTM3U") or first_line.startswith("#EXTINF:"):
         parsed = parse_m3u(raw)
         return parsed["channels"], parsed
     try:
