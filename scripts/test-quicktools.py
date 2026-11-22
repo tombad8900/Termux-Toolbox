@@ -128,6 +128,12 @@ def run(raw, options):
         assert entry["disabled"] and entry["filename"].endswith(".py.disabled")
         enabled = manage("enable", "manual_sample")
         assert enabled.returncode == 0 and path.exists()
+        disabled_again = manage("disable", "manual_sample")
+        assert disabled_again.returncode == 0
+        deleted_disabled = manage("delete", "manual_sample")
+        assert deleted_disabled.returncode == 0 and not path.exists()
+        restored_deleted = manage("restore", "manual_sample")
+        assert restored_deleted.returncode == 0 and path.exists()
         deleted = manage("delete", "manual_sample")
         assert deleted.returncode == 0 and not path.exists()
         invalid = manage("save", "manual_sample", "def broken(:\\n")
