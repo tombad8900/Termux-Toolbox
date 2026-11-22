@@ -76,6 +76,10 @@ private object QuickToolsTransfers {
                         ZipOutputStream(raw).use { zip ->
                             addAsset(provider, zip, "quicktools/manifest.json", "manifest.json")
                             addAsset(provider, zip, "quicktools/quicktools.py", "quicktools.py")
+                            addAsset(provider, zip, "quicktools/iptv_checker.py", "iptv_checker.py")
+                            addAsset(provider, zip, "quicktools/link_checker.py", "link_checker.py")
+                            addAsset(provider, zip, "quicktools/format_converter.py", "format_converter.py")
+                            addAsset(provider, zip, "quicktools/list_cleaner.py", "list_cleaner.py")
                         }
                     }
                 }, "quicktools-bundle").start()
