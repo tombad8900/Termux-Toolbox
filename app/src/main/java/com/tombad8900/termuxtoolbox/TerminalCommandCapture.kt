@@ -78,12 +78,12 @@ internal class TerminalCommandCapture(private val file: File) {
         if (!file.isFile) return@synchronized ""
         val raw = String(file.readBytes(), Charsets.UTF_8)
         val ansi = Regex(
-            "\u001B(?:\\\\[[0-?]*[ -/]*[@-~]|\\\\][^\u0007]*(?:\u0007|\u001B\\\\\\\\)|[PX^_].*?\u001B\\\\\\\\|[@-_])",
+            "\u001B(?:\\[[0-?]*[ -/]*[@-~]|\\][^\u0007]*(?:\u0007|\u001B\\\\)|[PX^_].*?\u001B\\\\|[@-_])",
             setOf(RegexOption.DOT_MATCHES_ALL)
         )
         ansi.replace(raw, "")
-            .replace("\\r\\n", "\\n")
-            .replace('\\r', '\\n')
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
             .replace("\u0008", "")
     }
 
