@@ -80,6 +80,7 @@ private object QuickToolsTransfers {
                             addAsset(provider, zip, "quicktools/link_checker.py", "link_checker.py")
                             addAsset(provider, zip, "quicktools/format_converter.py", "format_converter.py")
                             addAsset(provider, zip, "quicktools/list_cleaner.py", "list_cleaner.py")
+                            addAsset(provider, zip, "quicktools/tool_manager.py", "tool_manager.py")
                         }
                     }
                 }, "quicktools-bundle").start()
