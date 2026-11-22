@@ -74,12 +74,12 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 
 ## Quick Tools feature
 - Keep Quick Tools isolated from TerminalActivity, TerminalKeepAliveService, TermuxLocalBridgeClient, and termux-local-bridge.py. Do not modify those components for Quick Tools.
-- Quick Tools runs Python in Termux through RUN_COMMAND. Large input/output moves through short-lived, package-granted ContentProvider URIs; do not place user input or IPTV credentials in RUN_COMMAND arguments.
-- The bundle provider is private (exported=false), grants only one-time random URIs to com.termux, and exposes only bundle/input/output streams. Keep grants scoped and revoke them after use.
+- Quick Tools runs Python in Termux through RUN_COMMAND. Transfer input/output through a one-shot TCP socket bound only to 127.0.0.1 and authenticated with a cryptographically random, short-lived token. Never place user input or IPTV credentials in RUN_COMMAND arguments, shell text, shared-storage files, history, or logs.
+- The socket protocol is length-prefixed, size-limited, single-use, and must close on success, failure, timeout, or Activity destruction. The Python client passes payload bytes to the child process through stdin and returns stdout/stderr in the authenticated socket response.
 - Bundle updates replace only tools/builtin after manifest/hash validation; never overwrite tools/user. Each built-in tool is a separate Python module; the runner discovers modules rather than hardcoding tool behavior. User plugins are single Python files with TOOL_ID, TOOL_NAME, TOOL_DESCRIPTION, and run(text, options).
 - IPTV inputs must not be written to history, logs, status files, or persistent job files. Mask credential-bearing URL components before displaying or exporting results.
 - Keep the UI direct and synchronous. Do not add task dashboards, background monitoring services, or persistent job infrastructure unless the user explicitly asks for them.
-- Quick Tools is not considered device-verified until ContentProvider transfer, install, execution, result export, and Gradle build have been tested on the user's Termux/Android device.
+- Quick Tools is not considered device-verified until loopback socket transfer, install, execution, result export, and Gradle build have been tested on the user's Termux/Android device.
 
 ## Quick Tools
 - Quick Tools is an isolated Python plugin host under `app/src/main/assets/quicktools`; do not modify terminal/PTy/background bridge files while working on it.
