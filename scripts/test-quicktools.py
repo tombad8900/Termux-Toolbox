@@ -31,10 +31,17 @@ def main():
     manifest = json.loads((ASSETS / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["version"] == 4
     assert set(manifest["files"]) == EXPECTED - {"manifest.json"}
-    provider_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsBundleProvider.kt").read_text(encoding="utf-8")
+    archive_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsBundleArchive.kt").read_text(encoding="utf-8")
     installer_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsInstaller.kt").read_text(encoding="utf-8")
-    assert "quicktools/tool_manager.py" in provider_source
+    socket_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsSocketTransfer.kt").read_text(encoding="utf-8")
+    activity_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsActivity.kt").read_text(encoding="utf-8")
+    manifest_source = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+    assert "quicktools/tool_manager.py" in archive_source
     assert 'manifest.get("version") != 4' in installer_source
+    assert "QuickToolsSocketTransfer" in installer_source and "QuickToolsSocketTransfer" in activity_source
+    assert '"127.0.0.1"' in socket_source and "MessageDigest.isEqual" in socket_source
+    assert "content read" not in activity_source and "content write" not in activity_source
+    assert "QuickToolsBundleProvider" not in manifest_source
     for name, digest in manifest["files"].items():
         assert hashlib.sha256((ASSETS / name).read_bytes()).hexdigest() == digest, name
 
