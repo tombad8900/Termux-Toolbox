@@ -5,12 +5,14 @@ import importlib.util
 import json
 import subprocess
 import sys
+import os
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "app/src/main/assets/quicktools"
 RUNNER = ASSETS / "quicktools.py"
-EXPECTED = {"quicktools.py", "iptv_checker.py", "link_checker.py", "format_converter.py", "list_cleaner.py"}
+EXPECTED = {"quicktools.py", "iptv_checker.py", "link_checker.py", "format_converter.py", "list_cleaner.py", "tool_manager.py"}
 
 def run(args, text=""):
     result = subprocess.run(
@@ -27,7 +29,7 @@ def load_plugin(filename):
 
 def main():
     manifest = json.loads((ASSETS / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == 3
+    assert manifest["version"] == 4
     assert set(manifest["files"]) == EXPECTED - {"manifest.json"}
     for name, digest in manifest["files"].items():
         assert hashlib.sha256((ASSETS / name).read_bytes()).hexdigest() == digest, name
@@ -94,6 +96,41 @@ def main():
     invalid_links = run(["--tool", "link_checker"], "no links here")
     assert not invalid_links["ok"]
     assert "لم أجد روابط" in invalid_links["summary"]
+
+    manager = ASSETS / "tool_manager.py"
+    valid_plugin = """TOOL_ID = "manual_sample"
+TOOL_NAME = "Manual Sample"
+TOOL_DESCRIPTION = "test plugin"
+def run(raw, options):
+    return {"output": raw, "summary": "ok"}
+"""
+    with tempfile.TemporaryDirectory() as user_dir:
+        env = dict(os.environ, QUICKTOOLS_USER_DIR=user_dir)
+        def manage(action, tool_id, code=""):
+            return subprocess.run([sys.executable, str(manager), action, tool_id],
+                                  input=code, text=True, capture_output=True, env=env)
+        saved = manage("save", "manual_sample", valid_plugin)
+        assert saved.returncode == 0 and json.loads(saved.stdout)["ok"]
+        path = Path(user_dir) / "manual_sample.py"
+        assert path.exists()
+        revised = valid_plugin.replace("Manual Sample", "Manual Sample V2")
+        replaced = manage("save", "manual_sample", revised)
+        assert replaced.returncode == 0
+        backups = list((Path(user_dir) / ".backups").glob("manual_sample-*.py"))
+        assert len(backups) == 1
+        restored = manage("restore", "manual_sample")
+        assert restored.returncode == 0
+        assert "Manual Sample\\" in path.read_text(encoding="utf-8")
+        disabled = manage("disable", "manual_sample")
+        assert disabled.returncode == 0 and not path.exists()
+        enabled = manage("enable", "manual_sample")
+        assert enabled.returncode == 0 and path.exists()
+        deleted = manage("delete", "manual_sample")
+        assert deleted.returncode == 0 and not path.exists()
+        invalid = manage("save", "manual_sample", "def broken(:\\n")
+        assert invalid.returncode != 0 and not path.exists()
+        protected = manage("delete", "iptv_checker")
+        assert protected.returncode != 0
 
     print("QUICKTOOLS_MANIFEST_HASHES_OK")
     print("QUICKTOOLS_PLUGIN_REGISTRY_OK")
