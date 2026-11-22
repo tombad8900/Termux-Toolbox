@@ -1,12 +1,13 @@
 package com.tombad8900.termuxtoolbox
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -19,225 +20,347 @@ import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 class QuickToolsActivity : Activity() {
-    private data class Tool(val id: String, val name: String, val description: String)
-    private lateinit var commandClient: TermuxCommandClient
+    private data class Tool(val id: String, val name: String, val description: String,
+                            val source: String, val filename: String)
+    private lateinit var client: TermuxCommandClient
+    private lateinit var root: LinearLayout
     private lateinit var status: TextView
     private lateinit var input: EditText
     private lateinit var output: TextView
-    private lateinit var toolSpinner: Spinner
-    private lateinit var modeSpinner: Spinner
-    private lateinit var targetSpinner: Spinner
-    private lateinit var modeLabel: TextView
-    private lateinit var targetLabel: TextView
+    private lateinit var mode: Spinner
+    private lateinit var target: Spinner
     private lateinit var runButton: Button
     private lateinit var saveButton: Button
     private val tools = mutableListOf<Tool>()
+    private var activeTool: Tool? = null
     private var lastOutput = ""
     private var activeInput: QuickToolsTransfer? = null
     private var activeOutput: QuickToolsTransfer? = null
     private val busy = AtomicBoolean(false)
     private val requestSave = 721
+    private val home = "$HOME/.local/share/termux-toolbox/quick-tools/tools"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        commandClient = TermuxCommandClient(this)
-        buildUi()
-        status.text = "جارٍ تجهيز الأدوات..."
-        val prefs = getSharedPreferences("quick_tools", MODE_PRIVATE)
-        if (prefs.getInt("installed_version", 0) >= INSTALL_VERSION) {
-            loadTools()
-        } else {
-            installTools()
-        }
-    }
-
-    private fun buildUi() {
-        val page = LinearLayout(this).apply {
+        client = TermuxCommandClient(this)
+        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        status = label("جارٍ تحميل الأدوات...", 13, true)
+        status.setPadding(dp(14), dp(8), dp(14), dp(8))
+        outer.addView(status)
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(16), dp(18), dp(16), dp(24))
+            setPadding(dp(16), dp(14), dp(16), dp(24))
             setBackgroundColor(0xFFF3F5F9.toInt())
         }
-        page.addView(text("الأدوات السريعة", 25, true, 0xFF172033.toInt()), full())
-        page.addView(text("أدوات مباشرة تعمل داخل Termux", 13, false, 0xFF64748B.toInt()), top(4))
-        status = text("جارٍ الاتصال بـ Termux...", 14, true, 0xFF334155.toInt())
-        page.addView(status, top(14))
+        scroll.addView(root)
+        outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(outer)
+        loadTools()
+    }
 
-        page.addView(text("الأداة", 13, true, 0xFF334155.toInt()), top(18))
-        toolSpinner = Spinner(this)
-        page.addView(toolSpinner, top(4))
-        modeLabel = text("خيارات الفحص", 13, true, 0xFF334155.toInt())
-        page.addView(modeLabel, top(12))
-        modeSpinner = spinner(listOf("عينة سريعة (50 رابطًا)", "فحص كامل"))
-        page.addView(modeSpinner, top(4))
-        targetLabel = text("صيغة التحويل", 13, true, 0xFF334155.toInt())
-        page.addView(targetLabel, top(10))
-        targetSpinner = spinner(listOf("M3U", "JSON", "CSV", "TXT"))
-        page.addView(targetSpinner, top(4))
-
-        page.addView(text("أدخل النص أو الروابط أو قائمة IPTV", 13, true, 0xFF334155.toInt()), top(16))
-        input = EditText(this).apply {
-            hint = "الصق المحتوى هنا..."
+    private fun library() {
+        activeTool = null
+        root.removeAllViews()
+        root.addView(label("الأدوات السريعة", 25, true))
+        root.addView(label("شبكة أدوات مستقلة؛ افتح البطاقة للوصول إلى الأداة وإدارتها.", 13, false), top(5))
+        val search = EditText(this).apply {
+            hint = "ابحث عن أداة..."
+            singleLine = true
             textSize = 14f
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(0xFFFFFFFF.toInt())
+        }
+        root.addView(search, top(14))
+        val groups = Spinner(this).apply {
+            adapter = ArrayAdapter(this@QuickToolsActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("كل الأدوات", "IPTV", "الروابط", "تحويل الصيغ", "القوائم", "إضافاتي"))
+        }
+        root.addView(groups, top(6))
+        root.addView(actionButton("إضافة أداة يدويًا") { editor(null, "") }, top(10))
+        val cards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(cards, top(10))
+        fun render() {
+            cards.removeAllViews()
+            val q = search.text.toString().trim()
+            val selected = groups.selectedItemPosition
+            val filtered = tools.filter { t ->
+                val matchText = q.isEmpty() || t.name.contains(q, true) ||
+                    t.description.contains(q, true) || t.id.contains(q, true)
+                val matchGroup = when (selected) {
+                    1 -> t.id == "iptv_checker"
+                    2 -> t.id == "link_checker"
+                    3 -> t.id == "format_converter"
+                    4 -> t.id == "list_cleaner"
+                    5 -> t.source == "user"
+                    else -> true
+                }
+                matchText && matchGroup
+            }
+            if (filtered.isEmpty()) cards.addView(label("لا توجد أدوات مطابقة.", 14, false), top(12))
+            filtered.forEach { tool ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    setBackgroundColor(0xFFFFFFFF.toInt())
+                }
+                val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                line.addView(label(tool.name, 17, true), LinearLayout.LayoutParams(0, -2, 1f))
+                line.addView(label(if (tool.source == "builtin") "أصلية" else "إضافتي", 11, true))
+                card.addView(line)
+                card.addView(label(tool.description.ifBlank { tool.id }, 12, false), top(5))
+                card.setOnClickListener { toolPage(tool) }
+                cards.addView(card, top(8))
+            }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = render()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        groups.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) = render()
+        }
+        render()
+    }
+
+    private fun toolPage(tool: Tool) {
+        activeTool = tool
+        root.removeAllViews()
+        root.addView(actionButton("رجوع إلى الأدوات") { library() })
+        root.addView(label(tool.name, 23, true), top(12))
+        root.addView(label(tool.description, 13, false), top(4))
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(actionButton("إدارة") { manageMenu(tool) }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(actionButton("نسخ الكود") { readSource(tool) { if (it != null) copyCode(it) } },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
+        root.addView(actions, top(10))
+        val isCheck = tool.id == "iptv_checker" || tool.id == "link_checker"
+        root.addView(label("وضع الفحص", 13, true), top(12)).visibility = if (isCheck) View.VISIBLE else View.GONE
+        mode = spinner(listOf("عينة سريعة (50)", "فحص كامل"))
+        root.addView(mode, top(4))
+        mode.visibility = if (isCheck) View.VISIBLE else View.GONE
+        val isConverter = tool.id == "format_converter"
+        root.addView(label("صيغة الإخراج", 13, true), top(10)).visibility = if (isConverter) View.VISIBLE else View.GONE
+        target = spinner(listOf("M3U", "JSON", "CSV", "TXT"))
+        root.addView(target, top(4))
+        target.visibility = if (isConverter) View.VISIBLE else View.GONE
+        root.addView(label("المدخلات", 14, true), top(14))
+        input = EditText(this).apply {
+            hint = "الصق النص أو الروابط أو قائمة IPTV..."
             minLines = 6
             maxLines = 12
+            textSize = 14f
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
             setPadding(dp(12), dp(10), dp(12), dp(10))
             setBackgroundColor(0xFFFFFFFF.toInt())
-            setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG)
         }
-        page.addView(input, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(6) })
-
-        runButton = button("تشغيل الأداة") { runTool() }
-        page.addView(runButton, top(12))
-        saveButton = button("حفظ النتيجة في ملف") { saveResult() }.apply { isEnabled = false }
-        page.addView(saveButton, top(6))
-        page.addView(text("النتيجة", 14, true, 0xFF334155.toInt()), top(18))
-        output = text("ستظهر النتيجة هنا", 13, false, 0xFF1E293B.toInt()).apply {
+        root.addView(input, LinearLayout.LayoutParams(-1, dp(180)).apply { topMargin = dp(6) })
+        runButton = actionButton("تشغيل الأداة") { runTool() }
+        root.addView(runButton, top(10))
+        saveButton = actionButton("حفظ النتيجة في ملف") { saveResult() }.apply { isEnabled = false }
+        root.addView(saveButton, top(5))
+        root.addView(label("النتيجة", 14, true), top(16))
+        output = label("ستظهر النتيجة هنا", 13, false).apply {
             typeface = Typeface.MONOSPACE
             textDirection = View.TEXT_DIRECTION_LTR
             setTextIsSelectable(true)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(0xFFFFFFFF.toInt())
         }
-        page.addView(output, top(6))
-
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
-        setContentView(scroll)
+        root.addView(output, top(6))
     }
 
-    private fun installTools() {
-        status.text = "جارٍ تثبيت الأدوات داخل Termux..."
-        QuickToolsInstaller(this, commandClient).install { result ->
-            if (!result.isSuccess) {
-                status.text = "تعذر تثبيت الأدوات: ${result.errorMessage.ifBlank { result.stderr }.take(500)}"
-                return@install
+    private fun manageMenu(tool: Tool) {
+        val choices = if (tool.source == "builtin")
+            arrayOf("نسخ الكود الأصلي", "مشاركة الكود")
+        else arrayOf("تعديل الكود", "نسخ الكود", "مشاركة الكود", "تعطيل الإضافة", "استعادة نسخة احتياطية", "حذف الإضافة")
+        android.app.AlertDialog.Builder(this).setTitle("إدارة " + tool.name).setItems(choices) { _, which ->
+            if (tool.source == "builtin") {
+                readSource(tool) { if (it != null) if (which == 0) copyCode(it) else shareCode(tool, it) }
+            } else when (which) {
+                0 -> readSource(tool) { if (it != null) editor(tool, it) }
+                1 -> readSource(tool) { if (it != null) copyCode(it) }
+                2 -> readSource(tool) { if (it != null) shareCode(tool, it) }
+                3 -> managerAction("disable", tool)
+                4 -> managerAction("restore", tool)
+                5 -> android.app.AlertDialog.Builder(this).setMessage("سيُحذف ملف الإضافة بعد حفظ نسخة احتياطية.")
+                    .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ -> managerAction("delete", tool) }.show()
             }
-            getSharedPreferences("quick_tools", MODE_PRIVATE).edit()
-                .putInt("installed_version", INSTALL_VERSION).apply()
+        }.show()
+    }
+
+    private fun editor(existing: Tool?, initial: String) {
+        val code = EditText(this).apply {
+            setText(initial)
+            hint = "كود Python: TOOL_ID وTOOL_NAME وrun(raw, options)"
+            minLines = 12
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "إضافة أداة يدويًا" else "تعديل الإضافة")
+            .setView(code)
+            .setNegativeButton("إلغاء", null)
+            .setNeutralButton("فحص الكود", null)
+            .setPositiveButton("حفظ", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(-3).setOnClickListener { validatePlugin(code.text.toString()) }
+            dialog.getButton(-1).setOnClickListener { savePlugin(code.text.toString(), existing) { dialog.dismiss() } }
+        }
+        dialog.show()
+    }
+
+    private fun validatePlugin(code: String) {
+        sendCodeToManager("validate", "new_plugin", code) { response ->
+            status.text = if (response.optBoolean("ok")) "اجتاز الكود فحص الصياغة والبيانات الأساسية."
+                else response.optString("message", "فشل الفحص.")
+        }
+    }
+
+    private fun savePlugin(code: String, existing: Tool?, done: () -> Unit) {
+        val id = Regex("""TOOL_ID\s*=\s*['"]([a-z][a-z0-9_]{1,39})['"]""").find(code)?.groupValues?.get(1)
+        if (id == null) { status.text = "لم أجد TOOL_ID صالحًا."; return }
+        if (existing != null && id != existing.id) { status.text = "لا يمكن تغيير معرّف الإضافة أثناء التعديل."; return }
+        sendCodeToManager("save", id, code) { response ->
+            if (response.optBoolean("ok")) {
+                status.text = response.optString("message")
+                done()
+                loadTools()
+            } else status.text = response.optString("message", "تعذر حفظ الإضافة.")
+        }
+    }
+
+    private fun sendCodeToManager(action: String, id: String, code: String, callback: (JSONObject) -> Unit) {
+        val transfer = QuickToolsBundleProvider.createInput(this, code.toByteArray(Charsets.UTF_8))
+        val script = "/system/bin/content read --uri '" + transfer.uri + "' | python \"" + home +
+            "/builtin/tool_manager.py\" " + action + " " + id
+        client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
+            TermuxCommand.TERMUX_HOME, "فحص كود الأداة", timeoutMs = 30000L)) { result ->
+            QuickToolsBundleProvider.removeInput(transfer.id)
+            QuickToolsBundleProvider.revoke(this, transfer.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            callback(runCatching { JSONObject(result.stdout.trim()) }.getOrElse {
+                JSONObject().put("ok", false).put("message", result.stderr.take(250))
+            })
+        }
+    }
+
+    private fun managerAction(action: String, tool: Tool) {
+        val script = "python \"" + home + "/builtin/tool_manager.py\" " + action + " " + tool.id
+        client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
+            TermuxCommand.TERMUX_HOME, "إدارة الإضافة", timeoutMs = 20000L)) { result ->
+            val response = runCatching { JSONObject(result.stdout.trim()) }.getOrNull()
+            status.text = response?.optString("message") ?: if (result.isSuccess) "اكتملت العملية." else "فشلت العملية."
             loadTools()
         }
     }
 
+    private fun readSource(tool: Tool, callback: (String?) -> Unit) {
+        val folder = if (tool.source == "builtin") "builtin" else "user"
+        val script = "cat \"" + home + "/" + folder + "/" + tool.filename + "\""
+        client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
+            TermuxCommand.TERMUX_HOME, "قراءة كود الأداة", timeoutMs = 15000L)) {
+            callback(if (it.isSuccess) it.stdout else null)
+        }
+    }
+
+    private fun copyCode(code: String) {
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("quick-tool", code))
+        status.text = "تم نسخ كود الأداة."
+    }
+
+    private fun shareCode(tool: Tool, code: String) {
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/x-python"
+            putExtra(Intent.EXTRA_SUBJECT, tool.name)
+            putExtra(Intent.EXTRA_TEXT, code)
+        }, "مشاركة كود الأداة"))
+    }
+
     private fun loadTools() {
-        status.text = "جارٍ تحميل قائمة الأدوات..."
-        val script = "python \"\$HOME/.local/share/termux-toolbox/quick-tools/tools/builtin/quicktools.py\" --list-tools"
-        commandClient.execute(
-            TermuxCommand(
-                executablePath = TermuxCommand.TERMUX_PREFIX + "/bin/bash",
-                arguments = listOf("-lc", script),
-                workingDirectory = TermuxCommand.TERMUX_HOME,
-                commandLabel = "تحميل قائمة الأدوات",
-                timeoutMs = 20_000L
-            )
-        ) { result ->
-            if (!result.isSuccess) {
-                getSharedPreferences("quick_tools", MODE_PRIVATE).edit().clear().apply()
-                status.text = "لم أتمكن من قراءة الأدوات؛ سأعيد تثبيتها."
-                installTools()
-                return@execute
-            }
+        status.text = "جارٍ تحميل الأدوات..."
+        val script = "python \"" + home + "/builtin/quicktools.py\" --list-tools"
+        client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
+            TermuxCommand.TERMUX_HOME, "تحميل قائمة الأدوات", timeoutMs = 20000L)) { result ->
+            if (!result.isSuccess) { installTools(); return@execute }
             try {
                 val array = JSONArray(result.stdout.trim())
                 tools.clear()
                 for (i in 0 until array.length()) {
                     val item = array.getJSONObject(i)
-                    tools.add(Tool(item.getString("id"), item.getString("name"), item.optString("description")))
+                    tools.add(Tool(item.getString("id"), item.getString("name"), item.optString("description"),
+                        item.optString("source", "user"), item.optString("filename", item.getString("id") + ".py")))
                 }
-                toolSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, tools.map { it.name })
-                toolSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                    override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-                    override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { updateOptionVisibility() }
-                }
-                updateOptionVisibility()
-                status.text = "الأدوات جاهزة: ${tools.size}"
-            } catch (_: Exception) {
-                status.text = "تعذر قراءة قائمة الأدوات."
-            }
+                status.text = "الأدوات جاهزة: " + tools.size
+                library()
+            } catch (_: Exception) { status.text = "تعذر قراءة قائمة الأدوات." }
         }
     }
 
-    private fun updateOptionVisibility() {
-        val id = tools.getOrNull(toolSpinner.selectedItemPosition)?.id
-        val showCheck = id == "iptv_checker" || id == "link_checker"
-        val showTarget = id == "format_converter"
-        modeLabel.visibility = if (showCheck) View.VISIBLE else View.GONE
-        modeSpinner.visibility = if (showCheck) View.VISIBLE else View.GONE
-        targetLabel.visibility = if (showTarget) View.VISIBLE else View.GONE
-        targetSpinner.visibility = if (showTarget) View.VISIBLE else View.GONE
+    private fun installTools() {
+        status.text = "جارٍ تثبيت الحزمة..."
+        QuickToolsInstaller(this, client).install { result ->
+            if (!result.isSuccess) {
+                status.text = "تعذر تثبيت الأدوات: " + result.errorMessage.ifBlank { result.stderr }.take(250)
+                return@install
+            }
+            getSharedPreferences("quick_tools", MODE_PRIVATE).edit().putInt("installed_version", INSTALL_VERSION).apply()
+            loadTools()
+        }
     }
 
     private fun runTool() {
         if (!busy.compareAndSet(false, true)) return
-        val tool = tools.getOrNull(toolSpinner.selectedItemPosition)
-        if (tool == null) {
-            busy.set(false)
-            status.text = "قائمة الأدوات غير جاهزة."
-            return
-        }
-        if (input.text.isNullOrBlank()) {
-            busy.set(false)
-            status.text = "أدخل المحتوى أولًا."
-            return
-        }
-        if (!tool.id.matches(Regex("[a-z][a-z0-9_]{1,39}"))) {
-            busy.set(false)
-            status.text = "معرّف الأداة غير صالح."
-            return
-        }
-        val bytes = input.text.toString().toByteArray(Charsets.UTF_8)
-        val inTransfer = QuickToolsBundleProvider.createInput(this, bytes)
-        val outTransfer = QuickToolsBundleProvider.createOutput(this)
-        activeInput = inTransfer
-        activeOutput = outTransfer
+        val tool = activeTool
+        if (tool == null || input.text.isNullOrBlank()) { busy.set(false); status.text = "أدخل المحتوى أولًا."; return }
+        val incoming = QuickToolsBundleProvider.createInput(this, input.text.toString().toByteArray(Charsets.UTF_8))
+        val outgoing = QuickToolsBundleProvider.createOutput(this)
+        activeInput = incoming
+        activeOutput = outgoing
         input.setText("")
         lastOutput = ""
         saveButton.isEnabled = false
         runButton.isEnabled = false
-        status.text = "جارٍ تنفيذ ${tool.name}..."
+        status.text = "جارٍ تنفيذ " + tool.name + "..."
         output.text = "جارٍ المعالجة..."
-        val mode = if (modeSpinner.selectedItemPosition == 1) "full" else "sample"
-        val target = listOf("m3u", "json", "csv", "txt").getOrElse(targetSpinner.selectedItemPosition) { "m3u" }
-        val inputUri = inTransfer.uri.toString()
-        val outputUri = outTransfer.uri.toString()
-        val shell = "set -o pipefail; /system/bin/content read --uri '$inputUri' | python \"\$HOME/.local/share/termux-toolbox/quick-tools/tools/builtin/quicktools.py\" --tool '${tool.id}' --timeout 8 --threads 20 --mode '$mode' --sample-size 50 --target '$target' | /system/bin/content write --uri '$outputUri'"
-        commandClient.execute(
-            TermuxCommand(
-                executablePath = TermuxCommand.TERMUX_PREFIX + "/bin/bash",
-                arguments = listOf("-lc", shell),
-                workingDirectory = TermuxCommand.TERMUX_HOME,
-                commandLabel = "تشغيل ${tool.name}",
-                timeoutMs = 600_000L
-            )
-        ) { result ->
-            QuickToolsBundleProvider.removeInput(inTransfer.id)
-            QuickToolsBundleProvider.revoke(this, inTransfer.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val checkMode = if (mode.selectedItemPosition == 1) "full" else "sample"
+        val targetName = listOf("m3u", "json", "csv", "txt").getOrElse(target.selectedItemPosition) { "m3u" }
+        val script = "set -o pipefail; /system/bin/content read --uri '" + incoming.uri +
+            "' | python \"" + home + "/builtin/quicktools.py\" --tool '" + tool.id +
+            "' --timeout 8 --threads 20 --mode '" + checkMode + "' --sample-size 50 --target '" +
+            targetName + "' | /system/bin/content write --uri '" + outgoing.uri + "'"
+        client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
+            TermuxCommand.TERMUX_HOME, "تشغيل " + tool.name, timeoutMs = 600000L)) { result ->
+            QuickToolsBundleProvider.removeInput(incoming.id)
+            QuickToolsBundleProvider.revoke(this, incoming.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             activeInput = null
             if (!result.isSuccess) {
                 finishRun()
-                status.text = "فشل التنفيذ: ${result.errorMessage.ifBlank { result.stderr }.take(500)}"
-                output.text = result.stderr.ifBlank { result.errorMessage }.take(5000)
-                QuickToolsBundleProvider.removeOutput(outTransfer.id)
-                QuickToolsBundleProvider.revoke(this, outTransfer.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                activeOutput = null
+                status.text = "فشل التنفيذ: " + result.errorMessage.ifBlank { result.stderr }.take(300)
+                output.text = result.stderr.take(4000)
+                cleanupOutput(outgoing)
                 return@execute
             }
             Thread({
-                val payload = QuickToolsBundleProvider.awaitOutput(outTransfer.id, 15_000)
+                val payload = QuickToolsBundleProvider.awaitOutput(outgoing.id, 15000)
                 runOnUiThread {
-                    QuickToolsBundleProvider.removeOutput(outTransfer.id)
-                    QuickToolsBundleProvider.revoke(this, outTransfer.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                    activeOutput = null
+                    cleanupOutput(outgoing)
                     if (payload == null) {
-                        status.text = "انتهى الأمر لكن تعذر استلام النتيجة."
-                        output.text = "لم تصل بيانات النتيجة من Termux."
-                    } else {
-                        showResult(payload)
-                    }
+                        status.text = "تعذر استلام النتيجة."
+                    } else showResult(payload)
                     finishRun()
                 }
             }, "quicktools-result").start()
         }
+    }
+
+    private fun cleanupOutput(transfer: QuickToolsTransfer) {
+        QuickToolsBundleProvider.removeOutput(transfer.id)
+        QuickToolsBundleProvider.revoke(this, transfer.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        activeOutput = null
     }
 
     private fun showResult(payload: ByteArray) {
@@ -246,30 +369,21 @@ class QuickToolsActivity : Activity() {
             val summary = result.optString("summary", "اكتملت العملية")
             lastOutput = result.optString("output")
             status.text = summary
-            output.text = if (lastOutput.length > 18_000) {
-                lastOutput.take(18_000) + "\n\n... تم اختصار العرض. احفظ النتيجة لعرضها كاملة."
-            } else lastOutput.ifBlank { summary }
+            output.text = if (lastOutput.length > 18000) lastOutput.take(18000) + "\n... احفظ الملف لعرض الباقي." else lastOutput
             saveButton.isEnabled = lastOutput.isNotEmpty()
-            if (!result.optBoolean("ok", false)) status.text = "لم تكتمل الأداة: $summary"
-        } catch (_: Exception) {
-            status.text = "تعذر تحليل النتيجة."
-            output.text = String(payload, Charsets.UTF_8).take(5000)
-        }
+            if (!result.optBoolean("ok", false)) status.text = "لم تكتمل الأداة: " + summary
+        } catch (_: Exception) { status.text = "تعذر تحليل النتيجة."; output.text = String(payload, Charsets.UTF_8).take(4000) }
     }
 
-    private fun finishRun() {
-        busy.set(false)
-        runButton.isEnabled = true
-    }
+    private fun finishRun() { busy.set(false); runButton.isEnabled = true }
 
     private fun saveResult() {
         if (lastOutput.isEmpty()) return
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "text/plain"
             putExtra(Intent.EXTRA_TITLE, "quick-tools-result.txt")
-        }
-        startActivityForResult(intent, requestSave)
+        }, requestSave)
     }
 
     @Deprecated("Activity result callback retained for minSdk compatibility")
@@ -280,35 +394,28 @@ class QuickToolsActivity : Activity() {
             try {
                 contentResolver.openOutputStream(uri)?.use { it.write(lastOutput.toByteArray(Charsets.UTF_8)) }
                 status.text = "تم حفظ النتيجة."
-            } catch (e: Exception) {
-                status.text = "تعذر حفظ الملف: ${e.message}"
-            }
+            } catch (e: Exception) { status.text = "تعذر حفظ الملف: " + e.message }
         }
     }
 
     override fun onDestroy() {
-        activeInput?.let {
-            QuickToolsBundleProvider.removeInput(it.id)
-            QuickToolsBundleProvider.revoke(this, it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        activeOutput?.let {
-            QuickToolsBundleProvider.removeOutput(it.id)
-            QuickToolsBundleProvider.revoke(this, it.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        }
-        commandClient.close()
+        activeInput?.let { QuickToolsBundleProvider.removeInput(it.id); QuickToolsBundleProvider.revoke(this, it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        activeOutput?.let { cleanupOutput(it) }
+        client.close()
         super.onDestroy()
     }
 
     private fun spinner(items: List<String>) = Spinner(this).apply {
         adapter = ArrayAdapter(this@QuickToolsActivity, android.R.layout.simple_spinner_dropdown_item, items)
     }
-    private fun button(label: String, action: () -> Unit) = Button(this).apply { text = label; setOnClickListener { action() } }
-    private fun text(value: String, size: Int, bold: Boolean, color: Int) = TextView(this).apply {
-        text = value; textSize = size.toFloat(); setTextColor(color)
+    private fun actionButton(title: String, action: () -> Unit) = Button(this).apply { text = title; setOnClickListener { action() } }
+    private fun label(value: String, size: Int, bold: Boolean) = TextView(this).apply {
+        text = value
+        textSize = size.toFloat()
+        setTextColor(if (bold) 0xFF172033.toInt() else 0xFF64748B.toInt())
         if (bold) setTypeface(typeface, Typeface.BOLD)
     }
-    private fun full() = LinearLayout.LayoutParams(-1, -2)
-    private fun top(dp: Int) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(dp) }
+    private fun top(value: Int) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(value) }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     companion object { private const val INSTALL_VERSION = 4 }
