@@ -177,7 +177,7 @@ class PtySession:
                     # after the Android app/service process has been lost.
                     snapshot = subprocess.run(
                         [tmux, "capture-pane", "-p", "-e", "-S", "-",
-                         "-t", "=" + persistent_name + ":0.0"],
+                         "-t", "=" + persistent_name],
                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                         stderr=subprocess.DEVNULL, timeout=5
                     )
