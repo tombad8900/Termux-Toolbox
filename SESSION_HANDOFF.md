@@ -172,3 +172,8 @@
 - حذف `QuickToolsBundleProvider.kt` وإزالة provider من Manifest. لا تغييرات على TerminalActivity أو خدمات الطرفية أو الجسر.
 - اجتاز نص Python client وinstaller فحص syntax واختبارات mock محلية لبروتوكول socket وتثبيت ZIP تجريبي؛ **لم يُنفّذ Gradle بعد التعديل ولم يُختبر Android/Termux فعليًا**.
 - الخطوة التالية: مزامنة الفرع، ثم على Termux تشغيل `python -m py_compile app/src/main/assets/quicktools/*.py scripts/test-quicktools.py` و`python scripts/test-quicktools.py` ثم `gradle --no-daemon :app:assembleDebug`. بعد تثبيت APK اختبر تشغيل Link Checker وIPTV Checker واستلام النتيجة. لا تعتبر النقل مثبتًا قبل نجاح هذه الخطوات.
+
+### مراجعة أخيرة قبل البناء
+- استدعاء الأدوات ومدير الإضافات يستخدم مسار مفسّر Python الكامل في Termux مع argv منفصل؛ لا توجد أوامر shell لتحميل بيانات المستخدم.
+- خادم socket يقبل رمز الجلسة العشوائي فقط، مع حد لمحاولات المصادقة وtimeout، ولا يستمع خارج loopback.
+- اختبارات المحاكاة المحلية لعميل النقل وInstaller التجريبي نجحت بعد فحص مسار builtin؛ **لم يُجر Gradle أو اختبار الهاتف بعد**.
