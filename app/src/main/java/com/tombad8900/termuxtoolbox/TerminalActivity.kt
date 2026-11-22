@@ -142,6 +142,7 @@ class TerminalActivity : Activity() {
         }
         tools.addView(controlButton("Ctrl+C") { sendTextToActive("\u0003") })
         tools.addView(controlButton("نسخ المخرجات") { copyActiveTerminalBuffer() })
+        tools.addView(controlButton("فتح Nano") { openNanoDialog() })
         toolsScroll.addView(tools)
         root.addView(toolsScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
