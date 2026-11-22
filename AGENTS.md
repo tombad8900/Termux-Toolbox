@@ -59,7 +59,7 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 ## Temporary terminal crash recovery
 - Keep temporary-session recovery separate from the explicitly saved-session registry. Saved sessions must never be auto-restored.
 - Persist only the temporary session identity, working directory, display label, creation timestamp, and metadata version; never persist commands, terminal output, tokens, or shell environment.
-- Limit the transient registry to the four UI-supported concurrent sessions and write it synchronously/atomically enough to survive abrupt process death.
+- Limit the transient registry to the four UI-supported concurrent sessions and write it synchronously/atomically enough to survive abrupt process death. Never evict an existing record to make room; reject a fifth distinct session and preserve the older records. Fail closed on corrupt or unknown registry data rather than overwriting it.
 - Discover candidates through the authenticated local bridge. The bridge must independently verify the tmux `@termux_toolbox=1` ownership marker; a `tbx_` name alone is never proof of ownership.
 - Match discovered names against the app's transient registry. Do not enumerate, attach to, alter, or delete unregistered tmux sessions.
 - Recovery is user-confirmed. Use `restore_only=true`; never create a replacement shell when a candidate is missing.
