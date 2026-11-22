@@ -80,3 +80,13 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - IPTV inputs must not be written to history, logs, status files, or persistent job files. Mask credential-bearing URL components before displaying or exporting results.
 - Keep the UI direct and synchronous. Do not add task dashboards, background monitoring services, or persistent job infrastructure unless the user explicitly asks for them.
 - Quick Tools is not considered device-verified until ContentProvider transfer, install, execution, result export, and Gradle build have been tested on the user's Termux/Android device.
+
+## Quick Tools
+- Quick Tools is an isolated Python plugin host under `app/src/main/assets/quicktools`; do not modify terminal/PTy/background bridge files while working on it.
+- Offline bundle integrity is defined by `manifest.json`; every packaged Python asset must be listed with its exact SHA-256. Keep the manifest version synchronized with `QuickToolsInstaller` and `QuickToolsActivity`.
+- `QuickToolsBundleProvider` explicitly enumerates bundle assets. When adding a packaged file, update both the manifest and provider ZIP stream.
+- Built-in plugins live in Termux `tools/builtin`; user plugins live in `tools/user`. Bundle updates replace only `builtin` and must preserve `user`.
+- Never permit user-plugin management to overwrite/delete/disable built-in plugin files. Back up user code before replacement or deletion; validate syntax/metadata before activation.
+- Plugin validation is not a sandbox. User plugin code executes with Termux user permissions; UI must warn users to run trusted code only.
+- Keep M3U as the default IPTV export and preserve EXTINF attributes/directives and Arabic titles through round-trip conversion.
+- Before reporting completion, run `python -m py_compile app/src/main/assets/quicktools/*.py scripts/test-quicktools.py`, `python scripts/test-quicktools.py`, then Gradle compile/build on Termux. Do not claim these passed until results are observed.
