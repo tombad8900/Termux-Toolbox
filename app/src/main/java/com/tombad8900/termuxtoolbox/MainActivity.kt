@@ -78,6 +78,7 @@ class MainActivity : Activity() {
         page.addView(makeButton("فحص البيئة والأدوات الأساسية") { inspectEnvironment() }, withTopMargin(6))
         page.addView(makeButton("اختبار اتصال الجسر المحلي") { testLocalBridge() }, withTopMargin(6))
         page.addView(makeButton("فتح الطرفية التفاعلية") { startActivity(Intent(this, TerminalActivity::class.java)) }, withTopMargin(6))
+        page.addView(makeButton("الأدوات السريعة") { startActivity(Intent(this, QuickToolsActivity::class.java)) }, withTopMargin(6))
         output = resultBox("ستظهر هنا نتائج التشخيص والعمليات")
         page.addView(output, withTopMargin(8))
 
