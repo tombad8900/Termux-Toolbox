@@ -203,7 +203,7 @@ class TerminalActivity : Activity() {
                     result.add(SavedTerminalSession(name, cwd, label))
                 }
             }
-            result.distinctBy { it.name }.take(4)
+            result.distinctBy { it.name }.take(8)
         } catch (_: Exception) {
             emptyList()
         }
