@@ -12,8 +12,10 @@ import pty
 import re
 import select
 import shutil
+import shlex
 import signal
 import socket
+import tempfile
 import struct
 import subprocess
 import threading
@@ -34,12 +36,7 @@ SESSIONS_LOCK = threading.Lock()
 
 PROMPT_CAPTURE_HOOK = (
     "__tbx_status=$?; "
-    "__tbx_emit(){ local __tbx_seq=$1; "
-    "if [[ -n ${TMUX:-} ]]; then "
-    "printf '\\033Ptmux;'; "
-    "printf '%s' \"${__tbx_seq//$'\\033'/$'\\033\\033'}\"; "
-    "printf '\\033\\\\'; "
-    "else printf '%s' \"$__tbx_seq\"; fi; }; "
+    "__tbx_emit(){ local __tbx_seq=$1; printf '%s' "$__tbx_seq"; }; "
     "__tbx_prompt_hook(){ local __tbx_rc=$__tbx_status; "
     "if [[ ${__tbx_capture_active:-0} == 1 ]]; then "
     "__tbx_emit $'\\033]777;tbx;end\\007'; fi; "
@@ -109,6 +106,12 @@ class PtySession:
         self.close_lock = threading.Lock()
         self.exit_code = None
         self.capture_enabled = False
+        self.capture_fd = None
+        self.capture_fifo_dir = None
+        self.capture_fifo_path = None
+        self.capture_tmux = None
+        self.capture_pane = None
+        self.persistent_name = persistent_name
 
         self.master, self.slave = pty.openpty()
         try:
@@ -153,7 +156,7 @@ class PtySession:
                     )
                     self.capture_enabled = (
                         capture_marker.returncode == 0 and
-                        capture_marker.stdout.strip() == "2"
+                        capture_marker.stdout.strip() == "3"
                     )
                     marker = subprocess.run(
                         [tmux, "show-options", "-qv", "-t", persistent_name,
@@ -187,29 +190,6 @@ class PtySession:
                              " (tmux exit " + str(created.returncode) + ")")
                         )
 
-                    passthrough = subprocess.run(
-                        [tmux, "set-option", "-p", "-t",
-                         "=" + persistent_name + ":0.0", "allow-passthrough", "on"],
-                        stdin=subprocess.DEVNULL,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                        text=True,
-                        timeout=5
-                    )
-                    if passthrough.returncode != 0:
-                        subprocess.run(
-                            [tmux, "kill-session", "-t", "=" + persistent_name],
-                            stdin=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL,
-                            timeout=5
-                        )
-                        detail = (passthrough.stdout or "").strip()
-                        raise RuntimeError(
-                            "could not enable tmux passthrough" +
-                            (": " + detail[:180] if detail else "")
-                        )
-
                     marked = subprocess.run(
                         [tmux, "set-option", "-t", persistent_name,
                          "@termux_toolbox", "1"],
@@ -231,7 +211,7 @@ class PtySession:
 
                     capture_marked = subprocess.run(
                         [tmux, "set-option", "-t", persistent_name,
-                         "@termux_toolbox_capture", "2"],
+                         "@termux_toolbox_capture", "3"],
                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT, text=True, timeout=5
                     )
