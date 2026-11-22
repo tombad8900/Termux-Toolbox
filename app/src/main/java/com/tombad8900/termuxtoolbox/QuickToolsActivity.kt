@@ -100,8 +100,13 @@ class QuickToolsActivity : Activity() {
                 }
                 matchText && matchGroup
             }
-            if (filtered.isEmpty()) cards.addView(label("لا توجد أدوات مطابقة.", 14, false), top(12))
-            filtered.forEach { tool ->
+            if (filtered.isEmpty()) {
+                val empty = label("لا توجد أدوات مطابقة.", 14, false)
+                cards.addView(empty, GridLayout.LayoutParams(
+                    GridLayout.spec(0), GridLayout.spec(0, 2)
+                ).apply { width = -1; topMargin = dp(12) })
+            }
+            filtered.forEachIndexed { index, tool ->
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -273,6 +278,10 @@ class QuickToolsActivity : Activity() {
     }
 
     private fun readSource(tool: Tool, callback: (String?) -> Unit) {
+        if (!tool.filename.matches(Regex("[a-z][a-z0-9_]{1,39}\\.py(\\.disabled)?"))) {
+            callback(null)
+            return
+        }
         val folder = if (tool.source == "builtin") "builtin" else "user"
         val script = "cat \"" + home + "/" + folder + "/" + tool.filename + "\""
         client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
