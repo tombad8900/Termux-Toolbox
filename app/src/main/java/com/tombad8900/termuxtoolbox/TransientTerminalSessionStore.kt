@@ -47,18 +47,18 @@ internal class TransientTerminalSessionStore(context: Context) {
     }
 
     @Synchronized
-    fun put(session: TransientTerminalSession) {
+    fun put(session: TransientTerminalSession): Boolean {
         val all = read().filterNot { it.persistentName == session.persistentName }.toMutableList()
         all.add(session)
-        write(all.takeLast(MAX_SESSIONS))
+        return write(all.takeLast(MAX_SESSIONS))
     }
 
     @Synchronized
-    fun remove(persistentName: String) {
-        write(read().filterNot { it.persistentName == persistentName })
+    fun remove(persistentName: String): Boolean {
+        return write(read().filterNot { it.persistentName == persistentName })
     }
 
-    private fun write(items: List<TransientTerminalSession>) {
+    private fun write(items: List<TransientTerminalSession>): Boolean {
         val array = JSONArray()
         items.forEach { item ->
             array.put(JSONObject()
@@ -68,9 +68,7 @@ internal class TransientTerminalSessionStore(context: Context) {
                 .put("label", item.label)
                 .put("createdAt", item.createdAt))
         }
-        check(preferences.edit().putString(KEY_ITEMS, array.toString()).commit()) {
-            "تعذر حفظ سجل الجلسات المؤقتة"
-        }
+        return preferences.edit().putString(KEY_ITEMS, array.toString()).commit()
     }
 
     private companion object {
