@@ -11,7 +11,7 @@ BUILTINS = {
  "format_converter": ("محول الصيغ", "تحويل M3U وJSON وCSV والنص"),
  "list_cleaner": ("منظف القوائم", "إزالة الفراغات والتكرار من القوائم"),
 }
-SECRET_KEYS = {"password","passwd","pwd","token","auth","key","api_key","username","user"}
+SECRET_KEYS = {"password","pass","passwd","pwd","token","auth","key","api_key","username","user"}
 
 def mask_url(url):
  try:
@@ -89,7 +89,7 @@ def main():
  start=time.monotonic()
  try:
   raw=sys.stdin.read()
-  if a.tool in user:
+  if a.tool in user and a.tool not in BUILTINS:
    result=user[a.tool].run(raw,vars(a))
    if not isinstance(result,dict) or "output" not in result: raise ValueError("صيغة الإضافة غير صحيحة")
    response={"ok":True,"summary":str(result.get("summary","اكتملت الأداة")),"output":str(result["output"])}
