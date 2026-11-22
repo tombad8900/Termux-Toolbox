@@ -153,7 +153,7 @@ class TermuxPtySession private constructor(
                 }
                 val array = response.optJSONArray("sessions") ?: org.json.JSONArray()
                 return buildList {
-                    for (index in 0 until minOf(array.length(), 4)) {
+                    for (index in 0 until minOf(array.length(), 128)) {
                         val item = array.optJSONObject(index) ?: continue
                         val name = item.optString("name")
                         val cwd = item.optString("cwd")
