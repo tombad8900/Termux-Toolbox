@@ -340,23 +340,25 @@ class TerminalActivity : Activity() {
                     persistentName = persistentName,
                     restoreOnly = restoreOnly,
                     onOutput = { id, data ->
-                        commandCaptures[id]?.let { capture ->
-                            runCatching {
-                                capture.accept(Base64.decode(data, Base64.DEFAULT))
-                            }.onFailure { error ->
-                                Log.e(
-                                    "TBX_CAPTURE",
-                                    "onOutput Base64.decode/accept failed session=$id dataLen=${data.length}",
-                                    error
-                                )
-                            }
-                        }
                         mainHandler.post {
                             if (!destroyed && pageReady && sessions.containsKey(id)) {
                                 terminalWeb.evaluateJavascript(
                                     "window.ToolboxTerminal.write(" +
                                         JSONObject.quote(id) + "," +
                                         JSONObject.quote(data) + ")", null
+                                )
+                            }
+                        }
+                    },
+                    onCapture = { id, data ->
+                        commandCaptures[id]?.let { capture ->
+                            runCatching {
+                                capture.accept(Base64.decode(data, Base64.DEFAULT))
+                            }.onFailure { error ->
+                                Log.e(
+                                    "TBX_CAPTURE",
+                                    "onCapture Base64.decode/accept failed session=$id dataLen=${data.length}",
+                                    error
                                 )
                             }
                         }
