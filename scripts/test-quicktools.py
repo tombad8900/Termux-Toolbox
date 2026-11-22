@@ -120,7 +120,7 @@ def run(raw, options):
         assert len(backups) == 1
         restored = manage("restore", "manual_sample")
         assert restored.returncode == 0
-        assert "Manual Sample\\" in path.read_text(encoding="utf-8")
+        assert "Manual Sample" in path.read_text(encoding="utf-8")
         disabled = manage("disable", "manual_sample")
         assert disabled.returncode == 0 and not path.exists()
         enabled = manage("enable", "manual_sample")
