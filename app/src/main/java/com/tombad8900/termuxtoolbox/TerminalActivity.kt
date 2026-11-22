@@ -226,7 +226,7 @@ class TerminalActivity : Activity() {
                         explicitlySaved.contains(it.persistentName)
                     }.mapNotNull { saved ->
                         val match = owned.firstOrNull {
-                            it.name == saved.persistentName && it.cwd == saved.cwd
+                            it.name == saved.persistentName
                         } ?: return@mapNotNull null
                         saved.copy(cwd = match.cwd)
                     }.take(4)
