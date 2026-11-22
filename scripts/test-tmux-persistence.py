@@ -131,6 +131,23 @@ def tmux_snapshot(target):
         stderr=subprocess.PIPE, timeout=5
     )
 
+def saved_capture_pane():
+    result = subprocess.run(
+        [TMUX, "show-options", "-qv", "-t", NAME,
+         "@termux_toolbox_capture_pane"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, timeout=5
+    )
+    pane_id = result.stdout.strip()
+    if result.returncode != 0 or not pane_id.startswith("%") or not pane_id[1:].isdigit():
+        raise AssertionError(
+            "invalid Toolbox capture pane: exit=" + str(result.returncode) +
+            " value=" + repr(pane_id) +
+            " stderr=" + repr(result.stderr)
+        )
+    return pane_id
+
+
 
 def recovery_diagnostics(stage, received=b""):
     pane = subprocess.run(
@@ -200,9 +217,10 @@ try:
                   "FIRST_VALUE_SET")
     # pipe-pane capture and tmux's pane grid are asynchronous. Wait until
     # the pane itself contains the marker before disconnecting the PTY.
+    capture_pane = saved_capture_pane()
     direct_before = None
     for _ in range(40):
-        direct_before = tmux_snapshot("=" + NAME)
+        direct_before = tmux_snapshot(capture_pane)
         if direct_before.returncode == 0 and b"FIRST_VALUE_SET" in direct_before.stdout:
             break
         time.sleep(0.1)
