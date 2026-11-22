@@ -114,6 +114,7 @@ class PtySession:
         self.tmux_path = None
         self.created_persistent_session = False
         self.persistent_name = persistent_name
+        self.recovery_output = b""
 
         self.master, self.slave = pty.openpty()
         try:
@@ -172,6 +173,16 @@ class PtySession:
                     )
                     if marker.returncode != 0 or marker.stdout.strip() != "1":
                         raise RuntimeError("session exists but is not owned by Termux Toolbox")
+                    # Best-effort tmux scrollback snapshot for a fresh xterm
+                    # after the Android app/service process has been lost.
+                    snapshot = subprocess.run(
+                        [tmux, "capture-pane", "-p", "-e", "-S", "-",
+                         "-t", "=" + persistent_name + ":0.0"],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL, timeout=5
+                    )
+                    if snapshot.returncode == 0:
+                        self.recovery_output = snapshot.stdout[-256 * 1024:]
                 else:
                     if restore_only:
                         raise RuntimeError("persistent session not found; restore refused")
@@ -706,6 +717,11 @@ def handle_client(conn, token):
                         "persistent": persistent_name is not None,
                         "capture_enabled": session.capture_enabled
                     })
+                    if session.recovery_output:
+                        send_frame(conn, send_lock, {
+                            "event": "output", "session": sid,
+                            "data": base64.b64encode(session.recovery_output).decode("ascii")
+                        })
                     session.start_reader(conn, send_lock)
                 except Exception as exc:
                     if session is not None and session.sid not in SESSIONS:
