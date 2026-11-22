@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
@@ -80,6 +81,10 @@ class TerminalActivity : Activity() {
     private var destroyed = false
     private var keepAliveRequested = false
 
+    companion object {
+        private const val REQUEST_POST_NOTIFICATIONS = 4108
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -87,10 +92,38 @@ class TerminalActivity : Activity() {
         window.navigationBarColor = Color.rgb(11, 18, 32)
         commandClient = TermuxCommandClient(this)
         localBridgeClient = TermuxLocalBridgeClient(this, commandClient)
-        startTerminalKeepAlive()
+        requestNotificationPermissionAndStartService()
         buildTerminalUi()
     }
 
+
+    private fun requestNotificationPermissionAndStartService() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                REQUEST_POST_NOTIFICATIONS
+            )
+            return
+        }
+        startTerminalKeepAlive()
+    }
+
+    @Deprecated("Deprecated in Android API; retained for minSdk compatibility")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_POST_NOTIFICATIONS) {
+            // The foreground service still needs to start if permission is denied.
+            // Android may keep its notification out of the notification drawer.
+            startTerminalKeepAlive()
+        }
+    }
 
     private fun startTerminalKeepAlive() {
         val intent = Intent(this, TerminalKeepAliveService::class.java)
