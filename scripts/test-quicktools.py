@@ -42,11 +42,11 @@ def main():
     assert cleaned["ok"] and len(cleaned["output"].splitlines()) == 100
 
     m3u = (
-        '#EXTM3U url-tvg="https://guide.test/epg.xml"\\n'
-        '#EXTVLCOPT:http-user-agent=Example\\n'
-        '#EXTINF:-1 tvg-id="ar1" tvg-name="قناة عربية" tvg-logo="https://img.test/a.png" group-title="Egypt",قناة عربية\\n'
-        '#KODIPROP:inputstream.adaptive.manifest_type=hls\\n'
-        'https://example.test/live/one\\n'
+        '#EXTM3U url-tvg="https://guide.test/epg.xml"\n'
+        '#EXTVLCOPT:http-user-agent=Example\n'
+        '#EXTINF:-1 tvg-id="ar1" tvg-name="قناة عربية" tvg-logo="https://img.test/a.png" group-title="Egypt",قناة عربية\n'
+        '#KODIPROP:inputstream.adaptive.manifest_type=hls\n'
+        'https://example.test/live/one\n'
     )
     converted = run(["--tool", "format_converter", "--target", "json"], m3u)
     parsed = json.loads(converted["output"])
@@ -77,7 +77,7 @@ def main():
     invalid_m3u = run(["--tool", "format_converter", "--target", "m3u"], '[{"name":"missing url"}]')
     assert not invalid_m3u["ok"] and "لا تحتوي رابطًا" in invalid_m3u["summary"]
     injection = run(["--tool", "format_converter", "--target", "m3u"],
-                    '[{"name":"safe\\n#EXTINF:-1,Injected","url":"https://example.test/a"}]')
+                    '[{"name":"safe\n#EXTINF:-1,Injected","url":"https://example.test/a"}]')
     assert injection["output"].count("#EXTINF:") == 1
 
     iptv = load_plugin("iptv_checker.py")
@@ -97,7 +97,9 @@ def main():
     print("QUICKTOOLS_MANIFEST_HASHES_OK")
     print("QUICKTOOLS_PLUGIN_REGISTRY_OK")
     print("QUICKTOOLS_LIST_CLEANER_100K_OK")
-    print("QUICKTOOLS_M3U_METADATA_ROUNDTRIP_OK")\n    print("QUICKTOOLS_JSON_CSV_TO_M3U_OK")\n    print("QUICKTOOLS_M3U_VALIDATION_OK")
+    print("QUICKTOOLS_M3U_METADATA_ROUNDTRIP_OK")
+    print("QUICKTOOLS_JSON_CSV_TO_M3U_OK")
+    print("QUICKTOOLS_M3U_VALIDATION_OK")
     print("QUICKTOOLS_IPTV_CREDENTIAL_MASKING_OK")
     print("QUICKTOOLS_LINK_CHECKER_INPUT_VALIDATION_OK")
 
