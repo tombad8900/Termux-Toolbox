@@ -1,0 +1,171 @@
+package com.tombad8900.termuxtoolbox
+
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.BufferedWriter
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** One authenticated socket owns exactly one remote PTY session. */
+class TermuxPtySession private constructor(
+    private val socket: Socket,
+    private val reader: BufferedReader,
+    private val writer: BufferedWriter,
+    val sessionId: String,
+    private val onOutput: (String, String) -> Unit,
+    private val onExit: (String, Int) -> Unit,
+    private val onError: (String) -> Unit
+) {
+    private val closed = AtomicBoolean(false)
+    private val readerStarted = AtomicBoolean(false)
+    private val writeLock = Any()
+    private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "ToolboxPtyWrite-" + sessionId).apply { isDaemon = true }
+    }
+
+    fun startReader() {
+        if (!readerStarted.compareAndSet(false, true) || closed.get()) return
+        Thread({
+            try {
+                while (!closed.get()) {
+                    val line = reader.readLine() ?: break
+                    val frame = JSONObject(line)
+                    when (frame.optString("event")) {
+                        "output" -> {
+                            val encoded = frame.optString("data")
+                            if (encoded.isNotEmpty()) onOutput(sessionId, encoded)
+                        }
+                        "exit" -> {
+                            onExit(sessionId, frame.optInt("exit_code", -1))
+                            break
+                        }
+                        else -> if (frame.optString("status") == "ERROR") {
+                            onError(frame.optString("message", "خطأ في جلسة الطرفية"))
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                if (!closed.get()) onError("انقطع اتصال جلسة الطرفية: " +
+                    (e.message ?: e.javaClass.simpleName))
+            }
+        }, "ToolboxPtyRead-" + sessionId).apply { isDaemon = true; start() }
+    }
+
+    fun sendInput(base64Data: String) {
+        if (closed.get() || base64Data.length > 90000 ||
+            !base64Data.matches(Regex("[A-Za-z0-9+/]*={0,2}"))) return
+        enqueue(JSONObject().put("action", "input").put("session", sessionId).put("data", base64Data))
+    }
+
+    fun resize(rows: Int, cols: Int) {
+        if (closed.get() || rows !in 2..300 || cols !in 10..500) return
+        enqueue(JSONObject().put("action", "resize").put("session", sessionId)
+            .put("rows", rows).put("cols", cols))
+    }
+
+    private fun enqueue(frame: JSONObject) {
+        try {
+            ioExecutor.execute {
+                if (closed.get()) return@execute
+                try {
+                    synchronized(writeLock) {
+                        writer.write(frame.toString())
+                        writer.newLine()
+                        writer.flush()
+                    }
+                } catch (e: Exception) {
+                    if (!closed.get()) onError("تعذر إرسال البيانات للطرفية: " +
+                        (e.message ?: e.javaClass.simpleName))
+                }
+            }
+        } catch (_: Exception) {
+            // The session is already being closed.
+        }
+    }
+
+    fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        try {
+            ioExecutor.execute {
+                try {
+                    synchronized(writeLock) {
+                        writer.write(JSONObject().put("action", "close")
+                            .put("session", sessionId).toString())
+                        writer.newLine()
+                        writer.flush()
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    try { socket.close() } catch (_: Exception) {}
+                }
+            }
+            ioExecutor.shutdown()
+        } catch (_: Exception) {
+            try { socket.close() } catch (_: Exception) {}
+            ioExecutor.shutdownNow()
+        }
+    }
+
+    companion object {
+        fun open(
+            endpoint: TermuxBridgeEndpoint,
+            cwd: String,
+            rows: Int = 24,
+            cols: Int = 80,
+            onOutput: (String, String) -> Unit,
+            onExit: (String, Int) -> Unit,
+            onError: (String) -> Unit,
+            persistentName: String? = null
+        ): TermuxPtySession {
+            require(endpoint.port in 1024..65535)
+            require(endpoint.token.matches(Regex("[0-9a-f]{64}")))
+            require(cwd.startsWith("/") && !cwd.contains('\u0000'))
+            require(rows in 2..300 && cols in 10..500)
+            val socket = Socket()
+            try {
+                socket.connect(InetSocketAddress("127.0.0.1", endpoint.port), 5000)
+                socket.soTimeout = 7000
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
+                val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))
+                fun send(frame: JSONObject) {
+                    writer.write(frame.toString())
+                    writer.newLine()
+                    writer.flush()
+                }
+                send(JSONObject().put("token", endpoint.token))
+                val auth = reader.readLine() ?: error("لم يصل رد المصادقة")
+                check(JSONObject(auth).optString("status") == "AUTH_OK") {
+                    "رفضت خدمة Termux مصادقة الطرفية"
+                }
+                if (persistentName != null) {
+                    require(persistentName.matches(Regex("[A-Za-z0-9_-]{1,48}"))) {
+                        "اسم الجلسة المستمرة غير صالح"
+                    }
+                }
+                val createFrame = JSONObject().put("action", "create").put("cwd", cwd)
+                    .put("rows", rows).put("cols", cols).put("profile", true)
+                if (persistentName != null) {
+                    createFrame.put("persistent_name", persistentName)
+                }
+                send(createFrame)
+                val createdLine = reader.readLine() ?: error("لم يصل رد إنشاء الجلسة")
+                val created = JSONObject(createdLine)
+                check(created.optString("status") == "CREATED") {
+                    created.optString("message", "تعذر إنشاء جلسة PTY")
+                }
+                val id = created.optString("session")
+                check(id.matches(Regex("[0-9a-f]{16}"))) { "معرّف جلسة PTY غير صالح" }
+                socket.soTimeout = 0
+                return TermuxPtySession(socket, reader, writer, id, onOutput, onExit, onError)
+            } catch (e: Exception) {
+                try { socket.close() } catch (_: Exception) {}
+                throw e
+            }
+        }
+    }
+}

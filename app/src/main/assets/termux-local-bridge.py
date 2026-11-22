@@ -9,6 +9,7 @@ import hmac
 import json
 import os
 import pty
+import re
 import select
 import shutil
 import signal
@@ -79,7 +80,7 @@ def bounded_size(rows, cols):
 
 
 class PtySession:
-    def __init__(self, sid, cwd, rows, cols, profile):
+    def __init__(self, sid, cwd, rows, cols, profile, persistent_name=None, restore_only=False):
         self.sid = sid
         self.master = None
         self.slave = None
@@ -111,8 +112,72 @@ class PtySession:
 
             if not os.path.isfile(SETSID) or not os.access(SETSID, os.X_OK):
                 raise RuntimeError("setsid executable is unavailable")
+            command = [SETSID, "-c", BASH] + shell_args
+            if persistent_name is not None:
+                tmux = shutil.which("tmux") or os.path.join(PREFIX, "bin", "tmux")
+                if not os.path.isfile(tmux) or not os.access(tmux, os.X_OK):
+                    raise RuntimeError("tmux is not installed or executable")
+
+                existing = subprocess.run(
+                    [tmux, "has-session", "-t", "=" + persistent_name],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5
+                )
+
+                if existing.returncode == 0:
+                    marker = subprocess.run(
+                        [tmux, "show-options", "-qv", "-t", persistent_name,
+                         "@termux_toolbox"],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL,
+                        text=True,
+                        timeout=5
+                    )
+                    if marker.returncode != 0 or marker.stdout.strip() != "1":
+                        raise RuntimeError("session exists but is not owned by Termux Toolbox")
+                else:
+                    if restore_only:
+                        raise RuntimeError("persistent session not found; restore refused")
+                    created = subprocess.run(
+                        [tmux, "new-session", "-d", "-s", persistent_name, "-c", cwd],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        timeout=10
+                    )
+                    if created.returncode != 0:
+                        raise RuntimeError("could not create persistent tmux session")
+
+                    marked = subprocess.run(
+                        [tmux, "set-option", "-t", persistent_name,
+                         "@termux_toolbox", "1"],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        timeout=5
+                    )
+                    if marked.returncode != 0:
+                        subprocess.run(
+                            [tmux, "kill-session", "-t", persistent_name],
+                            stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                            timeout=5
+                        )
+                        raise RuntimeError("could not mark session ownership")
+
+                command = [
+                    SETSID, "-c", tmux, "attach-session",
+                    "-t", "=" + persistent_name
+                ]
+
             self.process = subprocess.Popen(
-                [SETSID, "-c", BASH] + shell_args,
+                command,
                 stdin=self.slave,
                 stdout=self.slave,
                 stderr=self.slave,
@@ -267,6 +332,50 @@ def handle_client(conn, token):
                 send_frame(conn, send_lock, {"status": "STOPPED"})
                 STOP.set()
                 return
+            elif action == "destroy":
+                try:
+                    if session is not None:
+                        raise ValueError("destroy requires a separate connection")
+                    name = request.get("persistent_name")
+                    if not isinstance(name, str) or not re.fullmatch(
+                        r"tbx_[A-Za-z0-9_-]{1,44}", name
+                    ):
+                        raise ValueError("invalid persistent session name")
+
+                    tmux = shutil.which("tmux") or os.path.join(PREFIX, "bin", "tmux")
+                    if not os.path.isfile(tmux) or not os.access(tmux, os.X_OK):
+                        raise RuntimeError("tmux is not installed or executable")
+
+                    marker = subprocess.run(
+                        [tmux, "show-options", "-qv", "-t", name,
+                         "@termux_toolbox"],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL,
+                        text=True,
+                        timeout=5
+                    )
+                    if marker.returncode != 0 or marker.stdout.strip() != "1":
+                        raise ValueError("session is not owned by Termux Toolbox")
+
+                    killed = subprocess.run(
+                        [tmux, "kill-session", "-t", "=" + name],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        timeout=5
+                    )
+                    if killed.returncode != 0:
+                        raise RuntimeError("could not destroy persistent session")
+
+                    send_frame(conn, send_lock, {
+                        "status": "DESTROYED", "persistent_name": name
+                    })
+                except Exception as exc:
+                    send_frame(conn, send_lock, {
+                        "status": "ERROR", "message": str(exc)[:300]
+                    })
             elif action == "create":
                 if session is not None:
                     send_frame(conn, send_lock, {"status": "ERROR", "message": "one PTY session is allowed per connection"})
@@ -274,6 +383,15 @@ def handle_client(conn, token):
                 try:
                     cwd = valid_cwd(request.get("cwd", os.path.expanduser("~")))
                     rows, cols = bounded_size(request.get("rows", 24), request.get("cols", 80))
+                    persistent_name = request.get("persistent_name")
+                    if persistent_name is not None:
+                        if not isinstance(persistent_name, str) or not re.fullmatch(r"tbx_[A-Za-z0-9_-]{1,44}", persistent_name):
+                            raise ValueError("invalid persistent session name")
+                    restore_only = request.get("restore_only", False)
+                    if not isinstance(restore_only, bool):
+                        raise ValueError("restore_only must be boolean")
+                    if restore_only and persistent_name is None:
+                        raise ValueError("restore requires persistent session name")
                     profile = request.get("profile", True)
                     if not isinstance(profile, bool):
                         raise ValueError("profile must be boolean")
@@ -281,11 +399,12 @@ def handle_client(conn, token):
                         if len(SESSIONS) >= MAX_SESSIONS:
                             raise RuntimeError("maximum PTY sessions reached")
                         sid = uuid.uuid4().hex[:16]
-                        session = PtySession(sid, cwd, rows, cols, profile)
+                        session = PtySession(sid, cwd, rows, cols, profile, persistent_name, restore_only)
                         SESSIONS[sid] = session
                     send_frame(conn, send_lock, {
                         "status": "CREATED", "session": sid,
-                        "pid": session.process.pid, "rows": rows, "cols": cols
+                        "pid": session.process.pid, "rows": rows, "cols": cols,
+                        "persistent": persistent_name is not None
                     })
                     session.start_reader(conn, send_lock)
                 except Exception as exc:

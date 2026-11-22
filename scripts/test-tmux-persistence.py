@@ -1,0 +1,192 @@
+import base64
+import json
+import os
+import select
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+SERVER = "app/src/main/assets/termux-local-bridge.py"
+TOKEN = "b" * 64
+TMUX = shutil.which("tmux") or os.path.join(os.environ.get("PREFIX", ""), "bin", "tmux")
+NAME = "tbx_test_" + uuid.uuid4().hex[:12]
+
+
+class Client:
+    def __init__(self, port):
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=3)
+        self.sock.settimeout(None)
+        self.buffer = bytearray()
+        self.send({"token": TOKEN})
+        assert self.recv().get("status") == "AUTH_OK"
+
+    def send(self, value):
+        self.sock.sendall(json.dumps(value).encode() + b"\n")
+
+    def recv(self, timeout=8):
+        end = time.time() + timeout
+        while time.time() < end:
+            index = self.buffer.find(b"\n")
+            if index >= 0:
+                raw = bytes(self.buffer[:index])
+                del self.buffer[:index + 1]
+                if raw:
+                    return json.loads(raw)
+            ready, _, _ = select.select(
+                [self.sock], [], [], max(0, end - time.time())
+            )
+            if not ready:
+                break
+            chunk = self.sock.recv(16384)
+            if not chunk:
+                raise RuntimeError("socket disconnected")
+            self.buffer.extend(chunk)
+        raise TimeoutError("bridge response timeout")
+
+    def wait_status(self, status):
+        end = time.time() + 8
+        while time.time() < end:
+            item = self.recv(max(0.2, end - time.time()))
+            if item.get("status") == "ERROR":
+                raise RuntimeError(item)
+            if item.get("status") == status:
+                return item
+        raise TimeoutError("missing status: " + status)
+
+    def output_until(self, marker):
+        seen = bytearray()
+        end = time.time() + 10
+        while time.time() < end:
+            item = self.recv(max(0.2, end - time.time()))
+            if item.get("event") == "output":
+                seen.extend(base64.b64decode(item["data"]))
+                if marker in seen.replace(b"\r\n", b"\n"):
+                    return bytes(seen)
+        raise AssertionError("missing output marker: " + repr(marker))
+
+    def create(self, cwd):
+        self.send({
+            "action": "create",
+            "cwd": cwd,
+            "rows": 24,
+            "cols": 80,
+            "profile": False,
+            "persistent_name": NAME,
+        })
+        item = self.wait_status("CREATED")
+        assert item.get("persistent") is True, item
+        self.sid = item["session"]
+        self.pid = item["pid"]
+        ready = ("TBX_READY_" + self.sid).encode()
+        self.send({
+            "action": "input",
+            "session": self.sid,
+            "data": base64.b64encode(
+                ("stty -echo; printf '%s\\n' '" +
+                 ready.decode() + "'\n").encode()
+            ).decode(),
+        })
+        self.output_until(ready)
+        return item
+
+    def command(self, command, marker):
+        payload = (command + "; printf '%s\\n' '" + marker + "'\n").encode()
+        self.send({
+            "action": "input",
+            "session": self.sid,
+            "data": base64.b64encode(payload).decode(),
+        })
+        return self.output_until((marker + "\n").encode())
+
+
+def wait_pid_gone(pid):
+    end = time.time() + 6
+    while time.time() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    raise AssertionError("PTY client process did not terminate")
+
+
+assert os.path.isfile(TMUX), "tmux is not installed"
+probe = socket.socket()
+probe.bind(("127.0.0.1", 0))
+port = probe.getsockname()[1]
+probe.close()
+
+proc = subprocess.Popen(
+    [sys.executable, SERVER, "--host", "127.0.0.1",
+     "--port", str(port), "--token", TOKEN],
+    stdin=subprocess.DEVNULL,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.STDOUT,
+    text=True,
+)
+first = second = None
+created = False
+
+try:
+    for _ in range(60):
+        try:
+            first = Client(port)
+            break
+        except OSError:
+            if proc.poll() is not None:
+                raise RuntimeError("bridge failed: " + (proc.stdout.read() or ""))
+            time.sleep(0.1)
+    assert first is not None, "bridge startup timeout"
+
+    first.create(os.path.expanduser("~"))
+    created = True
+    first.command("export TBX_PERSIST_VALUE=survived_disconnect",
+                  "FIRST_VALUE_SET")
+    old_pid = first.pid
+
+    first.sock.close()
+    first.sock = None
+    wait_pid_gone(old_pid)
+    print("TMUX_SESSION_SURVIVED_PTY_DISCONNECT")
+
+    second = Client(port)
+    second.create(os.path.expanduser("~"))
+    result = second.command(
+        'printf "%s" "$TBX_PERSIST_VALUE"',
+        "RESTORE_CHECK_DONE",
+    )
+    assert b"survived_disconnect" in result, repr(result[-500:])
+    print("TMUX_SHELL_STATE_RESTORED_OK")
+
+    second.sock.close()
+    second.sock = None
+    second = None
+    print("TMUX_PERSISTENCE_TEST_OK")
+
+finally:
+    for client in (first, second):
+        if client is not None and getattr(client, "sock", None):
+            try:
+                client.sock.close()
+            except OSError:
+                pass
+
+    if created:
+        subprocess.run(
+            [TMUX, "kill-session", "-t", NAME],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+
+    if proc.poll() is None:
+        proc.terminate()
+    try:
+        proc.wait(timeout=4)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=3)

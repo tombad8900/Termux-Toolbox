@@ -20,3 +20,10 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - The terminal copy action should eventually copy only the latest command and all its output, while preserving the full terminal scrollback.
 - The yellow output marker is configured by PS0 in ~/.bashrc; preserve it. Do not treat every marker occurrence as a new command boundary without testing multiline and interactive behavior.
 - Preserve the real interactive PTY session and support multiple output chunks per command.
+
+## Project Memory Continuity
+- Read PROJECT_MEMORY.md and SESSION_HANDOFF.md before resuming work.
+- Append completed work to WORK_LOG.md; never rewrite historical entries.
+- Run scripts/project-memory.sh checkpoint after each verified milestone.
+- A checkpoint is a handoff aid, not proof: verify Git state, files, and tests.
+- Never claim an unverified task or build is complete.

@@ -179,7 +179,7 @@ class MainActivity : Activity() {
         }
     }
     private fun inspectEnvironment() {
-        val script = "printf 'TERMUX_ENVIRONMENT\\n'; printf 'TERMUX_VERSION='; termux-info 2>/dev/null | head -n 2; printf '\\nPREFIX=%s\\nHOME=%s\\n' \"\$PREFIX\" \"\$HOME\"; printf '\\nDISK\\n'; df -h \"\$PREFIX\" 2>/dev/null | tail -n 1; printf '\\nCORE_TOOLS\\n'; for x in pkg apt dpkg git python python3 node ruby perl clang ffmpeg curl wget openssh; do if command -v \"\$x\" >/dev/null 2>&1; then printf '%s: %s\\n' \"\$x\" \"$(command -v \"\$x\")\"; else printf '%s: غير مثبت\\n' \"\$x\"; fi; done"
+        val script = "printf 'TERMUX_ENVIRONMENT\\n'; printf 'TMUX_TMPDIR=%s\\nTMUX=%s\\n' \"\$TMUX_TMPDIR\" \"\$TMUX\"; tmux display-message -p 'TMUX_SOCKET=#{socket_path}' 2>&1; tmux list-sessions -F 'SESSION=#{session_name} OWNER=#{@termux_toolbox}' 2>&1; printf 'TERMUX_VERSION='; termux-info 2>/dev/null | head -n 2; printf '\\nPREFIX=%s\\nHOME=%s\\n' \"\$PREFIX\" \"\$HOME\"; printf '\\nDISK\\n'; df -h \"\$PREFIX\" 2>/dev/null | tail -n 1; printf '\\nCORE_TOOLS\\n'; for x in pkg apt dpkg git python python3 node ruby perl clang ffmpeg curl wget openssh; do if command -v \"\$x\" >/dev/null 2>&1; then printf '%s: %s\\n' \"\$x\" \"$(command -v \"\$x\")\"; else printf '%s: غير مثبت\\n' \"\$x\"; fi; done"
         executeTracked("تشخيص البيئة", output) { callback ->
             commandClient.execute(
                 TermuxCommand(

@@ -112,6 +112,55 @@ class TermuxPtySession private constructor(
     }
 
     companion object {
+        fun destroyPersistent(
+            endpoint: TermuxBridgeEndpoint,
+            persistentName: String
+        ): Boolean {
+            require(persistentName.matches(Regex("tbx_[A-Za-z0-9_-]{1,44}"))) {
+                "اسم الجلسة المستمرة غير صالح"
+            }
+
+            val socket = Socket()
+            try {
+                socket.connect(InetSocketAddress("127.0.0.1", endpoint.port), 5000)
+                socket.soTimeout = 5000
+
+                val reader = BufferedReader(
+                    InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)
+                )
+                val writer = BufferedWriter(
+                    OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8)
+                )
+
+                fun send(frame: JSONObject) {
+                    writer.write(frame.toString())
+                    writer.newLine()
+                    writer.flush()
+                }
+
+                send(JSONObject().put("token", endpoint.token))
+                val authLine = reader.readLine()
+                    ?: throw IllegalStateException("لم يصل رد المصادقة")
+                check(JSONObject(authLine).optString("status") == "AUTH_OK") {
+                    "فشلت مصادقة خدمة Termux"
+                }
+
+                send(JSONObject()
+                    .put("action", "destroy")
+                    .put("persistent_name", persistentName))
+
+                val responseLine = reader.readLine()
+                    ?: throw IllegalStateException("لم يصل رد إنهاء الجلسة")
+                val response = JSONObject(responseLine)
+                check(response.optString("status") == "DESTROYED") {
+                    response.optString("message", "تعذر إنهاء الجلسة")
+                }
+                return true
+            } finally {
+                try { socket.close() } catch (_: Exception) {}
+            }
+        }
+
         fun open(
             endpoint: TermuxBridgeEndpoint,
             cwd: String,
@@ -119,7 +168,9 @@ class TermuxPtySession private constructor(
             cols: Int = 80,
             onOutput: (String, String) -> Unit,
             onExit: (String, Int) -> Unit,
-            onError: (String) -> Unit
+            onError: (String) -> Unit,
+            persistentName: String? = null,
+            restoreOnly: Boolean = false
         ): TermuxPtySession {
             require(endpoint.port in 1024..65535)
             require(endpoint.token.matches(Regex("[0-9a-f]{64}")))
@@ -141,8 +192,23 @@ class TermuxPtySession private constructor(
                 check(JSONObject(auth).optString("status") == "AUTH_OK") {
                     "رفضت خدمة Termux مصادقة الطرفية"
                 }
-                send(JSONObject().put("action", "create").put("cwd", cwd)
-                    .put("rows", rows).put("cols", cols).put("profile", true))
+                if (persistentName != null) {
+                    require(persistentName.matches(Regex("tbx_[A-Za-z0-9_-]{1,44}"))) {
+                        "اسم الجلسة المستمرة غير صالح"
+                    }
+                }
+                require(!restoreOnly || persistentName != null) {
+                    "استعادة الجلسة تتطلب اسم جلسة مستمرة"
+                }
+                val createFrame = JSONObject().put("action", "create").put("cwd", cwd)
+                    .put("rows", rows).put("cols", cols).put("profile", true)
+                if (persistentName != null) {
+                    createFrame.put("persistent_name", persistentName)
+                }
+                if (restoreOnly) {
+                    createFrame.put("restore_only", true)
+                }
+                send(createFrame)
                 val createdLine = reader.readLine() ?: error("لم يصل رد إنشاء الجلسة")
                 val created = JSONObject(createdLine)
                 check(created.optString("status") == "CREATED") {

@@ -1,0 +1,233 @@
+# Session Handoff
+
+## آخر تحديث
+2026-11-22 11:45:26 +0300
+
+## ما تم
+إكمال PTY bridge الدائم عبر tmux؛ إضافة التحقق من ملكية الجلسات وإجراء destroy الآمن؛ إصلاح استهداف جلسات tmux واختبار الاستعادة والحذف وحماية الجلسات الخارجية.
+
+## التحقق
+نجاح py_compile وgit diff --check واختبار test-tmux-destroy.py واختبار test-termux-local-bridge-pty.py واختبار test-tmux-persistence.py؛ جميعها اجتازت دون أخطاء.
+
+## حالة Git وقت التسجيل
+Branch: main
+Commit: 59d6f2e Merge remote-tracking branch 'origin/main'
+
+```
+## main...origin/main
+D  .gradle/9.9.1/checksums/checksums.lock
+D  .gradle/9.9.1/executionHistory/executionHistory.bin
+D  .gradle/9.9.1/executionHistory/executionHistory.lock
+D  .gradle/9.9.1/fileChanges/last-build.bin
+D  .gradle/9.9.1/fileHashes/fileHashes.bin
+D  .gradle/9.9.1/fileHashes/fileHashes.lock
+D  .gradle/9.9.1/fileHashes/resourceHashesCache.bin
+D  .gradle/9.9.1/gc.properties
+D  .gradle/buildOutputCleanup/buildOutputCleanup.lock
+D  .gradle/buildOutputCleanup/cache.properties
+D  .gradle/buildOutputCleanup/outputFiles.bin
+D  .gradle/vcs-1/gc.properties
+ M AGENTS.md
+D  app/build/intermediates/android_res_source_set_path_map/debug/mapDebugSourceSetPaths/file-map.txt
+D  app/build/intermediates/annotation_processor_list/debug/javaPreCompileDebug/annotationProcessors.json
+D  app/build/intermediates/apk_ide_redirect_file/debug/createDebugApkListingFileRedirect/redirect.txt
+D  app/build/intermediates/app_metadata/debug/writeDebugAppMetadata/app-metadata.properties
+D  app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes/META-INF/app.kotlin_module
+D  app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes/com/tombad8900/termuxtoolbox/MainActivity$resultReceiver$1.class
+D  app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes/com/tombad8900/termuxtoolbox/MainActivity.class
+D  app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes/com/tombad8900/termuxtoolbox/TermuxResultReceiver$Companion.class
+D  app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes/com/tombad8900/termuxtoolbox/TermuxResultReceiver.class
+D  app/build/intermediates/compatible_screen_manifest/debug/createDebugCompatibleScreenManifests/output-metadata.json
+D  app/build/intermediates/compile_and_runtime_r_class_jar/debug/processDebugResources/R.jar
+D  app/build/intermediates/compile_r_class_jar/debug/generateDebugRFile/R.jar
+D  app/build/intermediates/compile_symbol_list/debug/generateDebugRFile/R.txt
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/currentProject/dirs_bucket_0/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/currentProject/dirs_bucket_1/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/currentProject/dirs_bucket_2/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/currentProject/dirs_bucket_3/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/currentProject/jar_2d5efdf8c7e9a6d60d272749aee997253ddcb21e430f9d34532c74f97d0e88c9_bucket_0/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/currentProject/jar_2d5efdf8c7e9a6d60d272749aee997253ddcb21e430f9d34532c74f97d0e88c9_bucket_1/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/currentProject/jar_2d5efdf8c7e9a6d60d272749aee997253ddcb21e430f9d34532c74f97d0e88c9_bucket_2/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/currentProject/jar_2d5efdf8c7e9a6d60d272749aee997253ddcb21e430f9d34532c74f97d0e88c9_bucket_3/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/externalLibs/dirs_bucket_0/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/externalLibs/dirs_bucket_1/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/externalLibs/dirs_bucket_2/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/externalLibs/dirs_bucket_3/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/mixedScopes/dirs_bucket_0/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/mixedScopes/dirs_bucket_1/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/mixedScopes/dirs_bucket_2/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/mixedScopes/dirs_bucket_3/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/otherProjects/dirs_bucket_0/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/otherProjects/dirs_bucket_1/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/otherProjects/dirs_bucket_2/graph.bin
+D  app/build/intermediates/desugar_graph/debug/dexBuilderDebug/out/otherProjects/dirs_bucket_3/graph.bin
+D  app/build/intermediates/dex/debug/mergeExtDexDebug/classes.dex
+D  app/build/intermediates/dex/debug/mergeProjectDexDebug/0/classes.dex
+D  app/build/intermediates/dex/debug/mergeProjectDexDebug/8/classes.dex
+D  app/build/intermediates/dex_archive_input_jar_hashes/debug/dexBuilderDebug/out
+D  app/build/intermediates/dex_number_of_buckets_file/debug/dexBuilderDebug/out
+D  app/build/intermediates/global_synthetics_dex/debug/generateDebugGlobalSynthetics/classes.dex
+D  app/build/intermediates/incremental/debug/mergeDebugResources/compile-file-map.properties
+D  app/build/intermediates/incremental/debug/mergeDebugResources/merger.xml
+D  app/build/intermediates/incremental/debug/packageDebugResources/compile-file-map.properties
+D  app/build/intermediates/incremental/debug/packageDebugResources/merger.xml
+D  app/build/intermediates/incremental/mergeDebugAssets/merger.xml
+D  app/build/intermediates/incremental/mergeDebugJniLibFolders/merger.xml
+D  app/build/intermediates/incremental/packageDebug/tmp/debug/dex-renamer-state.txt
+D  app/build/intermediates/incremental/packageDebug/tmp/debug/zip-cache/androidResources
+D  app/build/intermediates/incremental/packageDebug/tmp/debug/zip-cache/javaResources0
+D  app/build/intermediates/java_res_compressed_jar/debug/compressDebugJavaRes/java_res.jar
+D  app/build/intermediates/linked_resources_binary_format/debug/processDebugResources/linked-resources-binary-format-debug.ap_
+D  app/build/intermediates/linked_resources_binary_format/debug/processDebugResources/output-metadata.json
+D  app/build/intermediates/local_only_symbol_list/debug/parseDebugLocalResources/R-def.txt
+D  app/build/intermediates/manifest_merge_blame_file/debug/processDebugMainManifest/manifest-merger-blame-debug-report.txt
+D  app/build/intermediates/merged_java_res/debug/mergeDebugJavaResource/base.jar
+D  app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml
+D  app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+D  app/build/intermediates/merged_manifests/debug/processDebugManifest/output-metadata.json
+D  app/build/intermediates/navigation_json/debug/extractDeepLinksDebug/navigation.json
+D  app/build/intermediates/nested_resources_validation_report/debug/generateDebugResources/nestedResourcesValidationReport.txt
+D  app/build/intermediates/packaged_manifests/debug/processDebugManifestForPackage/AndroidManifest.xml
+D  app/build/intermediates/packaged_manifests/debug/processDebugManifestForPackage/output-metadata.json
+D  app/build/intermediates/project_dex_archive/debug/dexBuilderDebug/out/2398ff4748bdd487f7aab1b252ead920b94ba2078e485bb67c0dff8ddf742e85_1.jar
+D  app/build/intermediates/project_dex_archive/debug/dexBuilderDebug/out/com/tombad8900/termuxtoolbox/MainActivity$resultReceiver$1.dex
+D  app/build/intermediates/project_dex_archive/debug/dexBuilderDebug/out/com/tombad8900/termuxtoolbox/MainActivity.dex
+D  app/build/intermediates/project_dex_archive/debug/dexBuilderDebug/out/com/tombad8900/termuxtoolbox/TermuxResultReceiver$Companion.dex
+D  app/build/intermediates/project_dex_archive/debug/dexBuilderDebug/out/com/tombad8900/termuxtoolbox/TermuxResultReceiver.dex
+D  app/build/intermediates/runtime_symbol_list/debug/processDebugResources/R.txt
+D  app/build/intermediates/signing_config_versions/debug/writeDebugSigningConfigVersions/signing-config-versions.json
+D  app/build/intermediates/stable_resource_ids_file/debug/processDebugResources/stableIds.txt
+D  app/build/intermediates/symbol_list_with_package_name/debug/generateDebugRFile/package-aware-r.txt
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/inputs/source-to-output.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/inputs/source-to-output.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/inputs/source-to-output.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/inputs/source-to-output.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/inputs/source-to-output.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/inputs/source-to-output.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/inputs/source-to-output.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-attributes.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-attributes.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-attributes.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-attributes.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-attributes.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-attributes.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-attributes.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-fq-name-to-source.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-fq-name-to-source.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-fq-name-to-source.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-fq-name-to-source.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-fq-name-to-source.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-fq-name-to-source.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/class-fq-name-to-source.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/constants.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/constants.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/constants.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/constants.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/constants.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/constants.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/constants.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/internal-name-to-source.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/internal-name-to-source.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/internal-name-to-source.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/internal-name-to-source.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/internal-name-to-source.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/internal-name-to-source.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/internal-name-to-source.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/proto.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/proto.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/proto.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/proto.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/proto.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/proto.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/proto.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/source-to-classes.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/source-to-classes.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/source-to-classes.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/source-to-classes.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/source-to-classes.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/source-to-classes.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/source-to-classes.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/subtypes.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/subtypes.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/subtypes.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/subtypes.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/subtypes.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/subtypes.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/subtypes.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/supertypes.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/supertypes.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/supertypes.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/supertypes.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/supertypes.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/supertypes.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/jvm/kotlin/supertypes.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/counters.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/file-to-id.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/file-to-id.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/file-to-id.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/file-to-id.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/file-to-id.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/file-to-id.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/file-to-id.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/id-to-file.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/id-to-file.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/id-to-file.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/id-to-file.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/id-to-file.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/id-to-file.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/id-to-file.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/lookups.tab
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/lookups.tab.keystream
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/lookups.tab.keystream.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/lookups.tab.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/lookups.tab.values.at
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/lookups.tab_i
+D  app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm/lookups/lookups.tab_i.len
+D  app/build/kotlin/compileDebugKotlin/cacheable/last-build.bin
+D  app/build/kotlin/compileDebugKotlin/classpath-snapshot/shrunk-classpath-snapshot.bin
+D  app/build/outputs/apk/debug/app-debug.apk
+D  app/build/outputs/apk/debug/output-metadata.json
+D  app/build/outputs/logs/manifest-merger-debug-report.txt
+ M app/src/main/assets/termux-local-bridge.py
+ M app/src/main/java/com/tombad8900/termuxtoolbox/TerminalActivity.kt
+ M app/src/main/java/com/tombad8900/termuxtoolbox/TermuxPtySession.kt
+ M build.gradle.kts
+ M build/reports/problems/problems-report.html
+?? .gitignore
+?? .toolbox-backups/
+?? .toolbox-nano-build-final.log
+?? PROJECT_MEMORY.md
+?? SESSION_HANDOFF.md
+?? WORK_LOG.md
+?? app/src/main/assets/__pycache__/
+?? app/src/main/assets/termux-local-bridge.py.before_destroy_v2
+?? app/src/main/assets/termux-local-bridge.py.before_tmux_persistence
+?? app/src/main/assets/termux-local-bridge.py.before_tmux_target_fix
+?? app/src/main/assets/termux-pty-server.py.before_socket_diagnosis
+?? app/src/main/java/com/tombad8900/termuxtoolbox/TerminalActivity.kt.backup-20261122-100459
+?? app/src/main/java/com/tombad8900/termuxtoolbox/TerminalActivity.kt.backup-20261122-102949
+?? app/src/main/java/com/tombad8900/termuxtoolbox/TermuxPtySession.kt.before_destroy_v2
+?? app/src/main/java/com/tombad8900/termuxtoolbox/TermuxPtySession.kt.before_tmux_persistence
+?? "cripts -maxdepth 3 -type f"
+?? pty-diagnostic-output.log
+?? pty-multiple.log
+?? pty-popen-verified.log
+?? scripts/
+```
+
+## Diff stat
+```
+ AGENTS.md                                          |   7 ++
+ app/src/main/assets/termux-local-bridge.py         | 120 ++++++++++++++++++++-
+ .../tombad8900/termuxtoolbox/TerminalActivity.kt   |  76 +++++--------
+ .../tombad8900/termuxtoolbox/TermuxPtySession.kt   |  65 ++++++++++-
+ build.gradle.kts                                   |   2 +-
+ build/reports/problems/problems-report.html        |  32 +++---
+ 6 files changed, 226 insertions(+), 76 deletions(-)
+```
+
+## الخطوة التالية
+مراجعة ربط destroy بواجهة التطبيق، والتحقق من دورة حياة الجلسات والتنقل قبل تعديل الواجهة.
+
+## تنبيه
+هذه لقطة حالة وقت التسجيل؛ راجع Git والملفات قبل استكمال التنفيذ.

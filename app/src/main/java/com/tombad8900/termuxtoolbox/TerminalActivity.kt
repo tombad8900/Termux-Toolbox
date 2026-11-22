@@ -38,6 +38,20 @@ class TerminalActivity : Activity() {
     private lateinit var tabs: LinearLayout
     private val sessions = ConcurrentHashMap<String, TermuxPtySession>()
     private val sessionNames = LinkedHashMap<String, String>()
+
+    private data class SavedTerminalSession(
+        val name: String,
+        val cwd: String,
+        val label: String
+    )
+
+    private data class PendingTerminalSession(
+        val cwd: String,
+        val persistentName: String,
+        val label: String
+    )
+
+    private val sessionPersistentNames = LinkedHashMap<String, String>()
     private val ioExecutor = Executors.newFixedThreadPool(2)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var endpoint: TermuxBridgeEndpoint? = null
@@ -52,9 +66,10 @@ class TerminalActivity : Activity() {
     private lateinit var nanoShowButton: Button
     private var nanoToolsVisible: Boolean = true
     private var pageReady = false
+    private var restoreStarted = false
     private var bridgeStarting = false
     private var openingSessions = 0
-    private val queuedDirectories = mutableListOf<String>()
+    private val queuedDirectories = mutableListOf<PendingTerminalSession>()
     private var destroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,7 +101,7 @@ class TerminalActivity : Activity() {
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(46), 1f))
         header.addView(controlButton("جلسة جديدة") { requestNewSession() })
-        header.addView(controlButton("إغلاق") { closeActiveSession() })
+        header.addView(controlButton("حذف الجلسة") { closeActiveSession() })
         root.addView(header, fullWidth())
 
         statusView = TextView(this).apply {
@@ -119,40 +134,10 @@ class TerminalActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         tools.addView(controlButton("Ctrl+C") { sendTextToActive("\u0003") })
-        tools.addView(controlButton("Tab") { sendTextToActive("\t") })
-        tools.addView(controlButton("Esc") { sendTextToActive("\u001b") })
-        tools.addView(controlButton("↑") { sendTextToActive("\u001b[A") })
-        tools.addView(controlButton("↓") { sendTextToActive("\u001b[B") })
-        tools.addView(controlButton("Ctrl+D") { sendTextToActive("\u0004") })
         tools.addView(controlButton("نسخ المخرجات") { copyActiveTerminalBuffer() })
-        nanoShowButton = controlButton("إظهار أدوات Nano") { showNanoTools() }.apply { visibility = View.GONE }
-        tools.addView(nanoShowButton)
-        tools.addView(controlButton("محرر الملفات") { openNanoDialog() })
         toolsScroll.addView(tools)
         root.addView(toolsScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-        ))
-
-        nanoToolsScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            visibility = View.GONE
-        }
-        val nanoTools = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        nanoSaveButton = controlButton("حفظ") { saveNanoFile() }.apply { isEnabled = false }
-        nanoTools.addView(nanoSaveButton)
-        nanoConfirmSaveButton = controlButton("تأكيد الحفظ") { confirmNanoSave() }.apply { isEnabled = false }
-        nanoTools.addView(nanoConfirmSaveButton)
-        nanoExitButton = controlButton("خروج من Nano") { exitNano() }.apply { isEnabled = false }
-        nanoTools.addView(nanoExitButton)
-        nanoHideButton = controlButton("إخفاء أدوات Nano") { hideNanoTools() }.apply { isEnabled = false }
-        nanoTools.addView(nanoHideButton)
-        nanoToolsScroll.addView(nanoTools)
-        root.addView(nanoToolsScroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
         ))
 
         terminalWeb = WebView(this).apply {
@@ -187,7 +172,7 @@ class TerminalActivity : Activity() {
                     terminalWeb.evaluateJavascript(
                         "window.ToolboxTerminal && window.ToolboxTerminal.ready()", null
                     )
-                    createSession(TermuxCommand.TERMUX_HOME)
+                    restoreSavedSessions()
                 }
             }
             loadUrl("file:///android_asset/terminal/index.html")
@@ -198,25 +183,128 @@ class TerminalActivity : Activity() {
         setContentView(root)
     }
 
-    private fun createSession(cwd: String) {
+    private fun savedSessionsPrefs() =
+        getSharedPreferences("terminal_sessions", Context.MODE_PRIVATE)
+
+    private fun readSavedSessions(): List<SavedTerminalSession> {
+        return try {
+            val array = org.json.JSONArray(
+                savedSessionsPrefs().getString("sessions", "[]") ?: "[]"
+            )
+            val result = mutableListOf<SavedTerminalSession>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val name = item.optString("name")
+                val cwd = item.optString("cwd")
+                val label = item.optString("label")
+                if (name.matches(Regex("tbx_[A-Za-z0-9_-]{1,44}")) &&
+                    cwd.startsWith("/") && label.isNotBlank()
+                ) {
+                    result.add(SavedTerminalSession(name, cwd, label))
+                }
+            }
+            result.distinctBy { it.name }.take(4)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveSessionMetadata(name: String, cwd: String, label: String) {
+        val all = readSavedSessions().filterNot { it.name == name }.toMutableList()
+        all.add(SavedTerminalSession(name, cwd, label))
+        val array = org.json.JSONArray()
+        all.take(4).forEach {
+            array.put(
+                JSONObject()
+                    .put("name", it.name)
+                    .put("cwd", it.cwd)
+                    .put("label", it.label)
+            )
+        }
+        savedSessionsPrefs().edit().putString("sessions", array.toString()).apply()
+    }
+
+    private fun removeSavedSession(name: String) {
+        val array = org.json.JSONArray()
+        readSavedSessions().filterNot { it.name == name }.forEach {
+            array.put(
+                JSONObject()
+                    .put("name", it.name)
+                    .put("cwd", it.cwd)
+                    .put("label", it.label)
+            )
+        }
+        savedSessionsPrefs().edit().putString("sessions", array.toString()).apply()
+    }
+
+    private fun restoreSavedSessions() {
+        if (destroyed || !pageReady || restoreStarted) return
+        restoreStarted = true
+
+        val saved = readSavedSessions()
+        if (saved.isEmpty()) {
+            createSession(TermuxCommand.TERMUX_HOME)
+            return
+        }
+
+        openingSessions += saved.size
+        showStatus("جارٍ استعادة الجلسات المحفوظة...")
+
+        localBridgeClient.startAndGetEndpoint { readyEndpoint, error ->
+            if (destroyed) return@startAndGetEndpoint
+
+            if (readyEndpoint == null) {
+                openingSessions = (openingSessions - saved.size).coerceAtLeast(0)
+                showStatus(
+                    error ?: "تعذرت استعادة الجلسات. بياناتها المحفوظة لم تُحذف."
+                )
+                return@startAndGetEndpoint
+            }
+
+            endpoint = readyEndpoint
+            saved.forEach { item ->
+                openPty(
+                    bridge = readyEndpoint,
+                    cwd = item.cwd,
+                    persistentName = item.name,
+                    restoreOnly = true,
+                    savedLabel = item.label
+                )
+            }
+        }
+    }
+
+    private fun createSession(cwd: String, requestedLabel: String? = null) {
         if (destroyed || !pageReady) return
         if (sessions.size + openingSessions >= 4) {
             showStatus("وصلت إلى الحد الأقصى: أربع جلسات طرفية.")
             return
         }
+
+        val pending = PendingTerminalSession(
+            cwd = cwd,
+            persistentName = "tbx_" + java.util.UUID.randomUUID().toString().replace("-", ""),
+            label = requestedLabel?.trim()?.take(40)
+                ?.takeIf { it.isNotBlank() }
+                ?: ("جلسة " + (readSavedSessions().size + 1))
+        )
         openingSessions++
+
         val currentEndpoint = endpoint
         if (currentEndpoint != null) {
-            openPty(currentEndpoint, cwd)
+            openPty(currentEndpoint, pending.cwd, pending.persistentName, savedLabel = pending.label)
             return
         }
-        queuedDirectories.add(cwd)
+
+        queuedDirectories.add(pending)
         if (bridgeStarting) return
+
         bridgeStarting = true
         showStatus("جارٍ تشغيل خدمة الطرفية والتحقق من الاتصال...")
         localBridgeClient.startAndGetEndpoint { readyEndpoint, error ->
             bridgeStarting = false
             if (destroyed) return@startAndGetEndpoint
+
             if (readyEndpoint == null) {
                 val failedCount = queuedDirectories.size
                 queuedDirectories.clear()
@@ -224,24 +312,37 @@ class TerminalActivity : Activity() {
                 showStatus(error ?: "تعذر الاتصال بخدمة الطرفية.")
                 return@startAndGetEndpoint
             }
+
             endpoint = readyEndpoint
-            val pending = queuedDirectories.toList()
+            val pendingSessions = queuedDirectories.toList()
             queuedDirectories.clear()
-            pending.forEach { openPty(readyEndpoint, it) }
+            pendingSessions.forEach {
+                openPty(readyEndpoint, it.cwd, it.persistentName, savedLabel = it.label)
+            }
         }
     }
 
-    private fun openPty(bridge: TermuxBridgeEndpoint, cwd: String) {
+    private fun openPty(
+        bridge: TermuxBridgeEndpoint,
+        cwd: String,
+        persistentName: String,
+        restoreOnly: Boolean = false,
+        savedLabel: String? = null
+    ) {
         ioExecutor.execute {
             try {
                 val session = TermuxPtySession.open(
                     endpoint = bridge,
                     cwd = cwd,
+                    persistentName = persistentName,
+                    restoreOnly = restoreOnly,
                     onOutput = { id, data ->
                         mainHandler.post {
                             if (!destroyed && pageReady && sessions.containsKey(id)) {
                                 terminalWeb.evaluateJavascript(
-                                    "window.ToolboxTerminal.write('" + id + "','" + data + "')", null
+                                    "window.ToolboxTerminal.write(" +
+                                        JSONObject.quote(id) + "," +
+                                        JSONObject.quote(data) + ")", null
                                 )
                             }
                         }
@@ -249,35 +350,90 @@ class TerminalActivity : Activity() {
                     onExit = { id, code ->
                         mainHandler.post {
                             if (!destroyed) {
-                                showStatus((sessionNames[id] ?: "الجلسة") + " انتهت برمز خروج " + code)
+                                val label = sessionNames.remove(id) ?: savedLabel ?: "الجلسة"
+                                sessionPersistentNames.remove(id)
+                                removeSavedSession(persistentName)
+                                sessions.remove(id)?.close()
+                                terminalWeb.evaluateJavascript(
+                                    "window.ToolboxTerminal.removeSession(" +
+                                        JSONObject.quote(id) + ")", null
+                                )
+                                if (nanoSessionId == id) {
+                                    nanoSessionId = null
+                                    nanoSavePending = false
+                                }
+                                if (activeSessionId == id) {
+                                    activeSessionId = sessionNames.keys.lastOrNull()
+                                    val next = activeSessionId
+                                    if (next != null) {
+                                        activateSession(next)
+                                    } else {
+                                        renderTabs()
+                                        updateNanoControls()
+                                    }
+                                } else {
+                                    renderTabs()
+                                    updateNanoControls()
+                                }
+                                showStatus(label + " انتهت برمز خروج " + code)
                             }
                         }
                     },
                     onError = { message ->
-                        mainHandler.post { if (!destroyed) showStatus(message.take(220)) }
+                        mainHandler.post {
+                            if (!destroyed) {
+                                showStatus(message.take(220))
+                            }
+                        }
                     }
                 )
+
                 mainHandler.post {
                     openingSessions = (openingSessions - 1).coerceAtLeast(0)
+                    val label = savedLabel ?: ("جلسة " + (sessionNames.size + 1))
+
+                    // Preserve metadata even if the Activity is closing:
+                    // the tmux session itself remains alive.
+                    if (!restoreOnly) {
+                        saveSessionMetadata(persistentName, cwd, label)
+                    }
+
                     if (destroyed || isFinishing) {
                         session.close()
                         return@post
                     }
-                    val label = "جلسة " + (sessionNames.size + 1)
+
                     sessions[session.sessionId] = session
                     sessionNames[session.sessionId] = label
+                    sessionPersistentNames[session.sessionId] = persistentName
+
                     terminalWeb.evaluateJavascript(
-                        "window.ToolboxTerminal.createSession('" + session.sessionId + "')", null
+                        "window.ToolboxTerminal.createSession(" +
+                            JSONObject.quote(session.sessionId) + ")", null
                     )
                     session.startReader()
                     activateSession(session.sessionId)
-                    showStatus(label + " متصلة — " + cwd)
+
+                    showStatus(
+                        label +
+                            (if (restoreOnly) " استُعيدت" else " متصلة") +
+                            " — " + cwd
+                    )
                 }
             } catch (e: Exception) {
                 mainHandler.post {
                     openingSessions = (openingSessions - 1).coerceAtLeast(0)
-                    if (!destroyed) showStatus("تعذر إنشاء جلسة الطرفية: " +
-                        (e.message ?: e.javaClass.simpleName).take(220))
+                    if (!destroyed) {
+                        val message = if (restoreOnly) {
+                            "تعذرت استعادة الجلسة المحفوظة"
+                        } else {
+                            "تعذر إنشاء جلسة الطرفية"
+                        }
+                        showStatus(
+                            message + ": " +
+                                (e.message ?: e.javaClass.simpleName).take(220)
+                        )
+                    }
                 }
             }
         }
@@ -302,7 +458,16 @@ class TerminalActivity : Activity() {
     private fun renderTabs() {
         if (!::tabs.isInitialized) return
         tabs.removeAllViews()
-        sessionNames.forEach { (id, label) ->
+
+        val savedOrder = readSavedSessions()
+            .mapIndexed { index, item -> item.name to index }
+            .toMap()
+
+        val orderedSessions = sessionNames.entries.sortedBy { entry ->
+            savedOrder[sessionPersistentNames[entry.key]] ?: Int.MAX_VALUE
+        }
+
+        orderedSessions.forEach { (id, label) ->
             tabs.addView(controlButton(if (id == activeSessionId) "● " + label else label) {
                 activateSession(id)
             })
@@ -310,48 +475,86 @@ class TerminalActivity : Activity() {
     }
 
     private fun requestNewSession() {
-        if (sessions.size + openingSessions >= 4) {
-            showStatus("لا يمكن فتح أكثر من أربع جلسات.")
-            return
-        }
-        val input = EditText(this).apply {
+        val nameInput = android.widget.EditText(this).apply {
+            hint = "مثال: حذف إعلانات الأسطورة"
             setSingleLine(true)
-            setText(TermuxCommand.TERMUX_HOME)
-            textSize = 14f
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            filters = arrayOf(android.text.InputFilter.LengthFilter(40))
         }
+
         AlertDialog.Builder(this)
-            .setTitle("مجلد بدء الجلسة")
-            .setMessage("اكتب مسار مجلد موجود داخل Termux، أو اترك المسار الافتراضي.")
-            .setView(input)
+            .setTitle("اسم الجلسة")
+            .setView(nameInput)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("إنشاء") { _, _ ->
-                val cwd = input.text.toString().trim()
-                if (cwd.isBlank() || !cwd.startsWith("/") || cwd.contains('\u0000')) {
-                    showStatus("اكتب مسارًا مطلقًا صالحًا.")
-                } else createSession(cwd)
-            }.show()
+                val label = nameInput.text.toString().trim()
+                if (label.isBlank()) {
+                    showStatus("اكتب اسمًا للجلسة أولًا.")
+                } else {
+                    createSession(TermuxCommand.TERMUX_HOME, label)
+                }
+            }
+            .show()
     }
 
     private fun closeActiveSession() {
         val id = activeSessionId ?: run {
-            showStatus("لا توجد جلسة مفتوحة لإغلاقها.")
+            showStatus("لا توجد جلسة مفتوحة لحذفها.")
             return
         }
-        sessions.remove(id)?.close()
-        sessionNames.remove(id)
-        if (nanoSessionId == id) {
-            nanoSessionId = null
-            nanoSavePending = false
+        val persistentName = sessionPersistentNames[id] ?: run {
+            showStatus("تعذر تحديد الجلسة المحفوظة.")
+            return
         }
-        terminalWeb.evaluateJavascript("window.ToolboxTerminal.removeSession('" + id + "')", null)
-        activeSessionId = sessionNames.keys.lastOrNull()
-        if (activeSessionId != null) activateSession(activeSessionId!!)
-        else {
-            renderTabs()
-            updateNanoControls()
-            showStatus("أُغلقت الجلسة. افتح جلسة جديدة للمتابعة.")
+        val bridge = endpoint ?: run {
+            showStatus("خدمة الطرفية غير متصلة.")
+            return
         }
+
+        AlertDialog.Builder(this)
+            .setTitle("حذف الجلسة نهائيًا؟")
+            .setMessage("سيتم إنهاء جلسة tmux وحذف بيانات استعادتها. لا يمكن التراجع عن ذلك.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حذف") { _, _ ->
+                showStatus("جارٍ حذف الجلسة...")
+                ioExecutor.execute {
+                    val result = runCatching {
+                        TermuxPtySession.destroyPersistent(bridge, persistentName)
+                    }
+                    mainHandler.post {
+                        if (destroyed) return@post
+                        if (result.isFailure || result.getOrDefault(false).not()) {
+                            showStatus("تعذر حذف الجلسة: " +
+                                (result.exceptionOrNull()?.message ?: "لم يؤكد الخادم الحذف"))
+                            return@post
+                        }
+
+                        sessions.remove(id)?.close()
+                        sessionNames.remove(id)
+                        sessionPersistentNames.remove(id)
+                        removeSavedSession(persistentName)
+
+                        if (nanoSessionId == id) {
+                            nanoSessionId = null
+                            nanoSavePending = false
+                        }
+
+                        terminalWeb.evaluateJavascript(
+                            "window.ToolboxTerminal.removeSession(" +
+                                JSONObject.quote(id) + ")", null
+                        )
+                        activeSessionId = sessionNames.keys.lastOrNull()
+                        val next = activeSessionId
+                        if (next != null) {
+                            activateSession(next)
+                        } else {
+                            renderTabs()
+                            updateNanoControls()
+                            showStatus("حُذفت الجلسة نهائيًا.")
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun sendTextToActive(value: String) {

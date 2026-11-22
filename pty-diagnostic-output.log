@@ -1,0 +1,18 @@
+PTY_SERVER_START_AND_AUTH_OK
+PTY_SESSION_CREATE_OK
+PTY_INTERACTIVE_INPUT_OUTPUT_OK
+===== PTY SERVER LOG =====
+PTY_SERVER_READY
+/data/data/com.termux/files/home/Termux-Toolbox/app/src/main/assets/termux-pty-server.py:34: DeprecationWarning: This process (pid=29941) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  self.pid = os.fork()
+Exception in thread Thread-1 (handle):
+
+Traceback (most recent call last):
+  File "/data/data/com.termux/files/home/Termux-Toolbox/scripts/test-pty-engine.py", line 43, in <module>
+    out=wait_output(s,b'__SIZE_DONE__',8); assert b'24 80' in out,repr(out[-500:]); print('PTY_INITIAL_SIZE_OK')
+  File "/data/data/com.termux/files/home/Termux-Toolbox/scripts/test-pty-engine.py", line 20, in wait_output
+    obj=recv(s,max(.2,end-time.time()))
+  File "/data/data/com.termux/files/home/Termux-Toolbox/scripts/test-pty-engine.py", line 11, in recv
+    if not b: raise RuntimeError('socket closed')
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: socket closed
