@@ -14,9 +14,20 @@ internal class TerminalCommandCapture(private val file: File) {
     private var active = false
     private var batchMode = false
     private var batchHasOutput = false
+    private val traceFile = File(file.parentFile, "TBX_CAPTURE.log")
+
+    init {
+        runCatching { traceFile.writeText("") }
+    }
 
     private fun trace(message: String) {
-        Log.d("TBX_CAPTURE", "${System.currentTimeMillis()} file=${file.name} thread=${Thread.currentThread().name} $message")
+        val line = "${System.currentTimeMillis()} file=${file.name} thread=${Thread.currentThread().name} $message"
+        Log.d("TBX_CAPTURE", line)
+        runCatching { traceFile.appendText(line + "\\n") }
+    }
+
+    fun readDiagnostics(): String = synchronized(lock) {
+        if (traceFile.isFile) traceFile.readText().takeLast(50000) else ""
     }
 
     private val startMarker = byteArrayOf(
