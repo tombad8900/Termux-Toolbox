@@ -434,3 +434,11 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - الملف: `app/src/main/java/com/tombad8900/termuxtoolbox/TerminalCommandCapture.kt`.
 - Commit: `0cac9edaee22c1c1dc372ffc21d98fcb48407368`.
 - الحالة: مراجعة مصدرية بعد الحفظ على GitHub فقط؛ لم يُبنَ APK ولم يُختبر هذا الإصلاح على الهاتف بعد.
+
+
+## 2026-11-22 — إضافة تشخيص مؤقت لفقد مخرجات دفعات اللصق
+- أضيفت سجلات Android بالوسم `TBX_CAPTURE` داخل `TerminalCommandCapture` لتتبع `noteInput` و`resetForBatch` و`accept` وعلامتي `START/END` وانتقالي `beginCapture/finishCapture`.
+- تسجل البيانات الوصفية فقط: عدد البايتات، عدد الأسطر غير الفارغة، حالة الالتقاط والدفعة، اسم الخيط، وطول الملف؛ لا تسجل نص الأوامر أو المخرجات.
+- لم يتغير منطق الالتقاط عمدًا؛ هذا تعديل تشخيصي مؤقت وليس إصلاحًا للمشكلة.
+- Commit: `eab2d27cb53c1bc1ab9807e729ac4cfc95aed118`.
+- التحقق: لم يُنفذ بناء Android أو اختبار جهاز بعد. المطلوب تثبيت نسخة التشخيص، إعادة اختبار الدفعة التي تفقد سطرًا، ثم استخراج سجلات `TBX_CAPTURE` فقط.
