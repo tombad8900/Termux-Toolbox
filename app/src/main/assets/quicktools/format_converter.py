@@ -16,6 +16,7 @@ def parse_m3u(text):
     header = "#EXTM3U"
     pending = []
     current_extinf = None
+    raw_lines = []
     for raw_line in text.lstrip("\ufeff").splitlines():
         line = raw_line.strip()
         if not line:
@@ -23,11 +24,13 @@ def parse_m3u(text):
         if line.startswith("#EXTM3U"):
             header = line
         elif line.startswith("#EXTINF"):
+            raw_lines.append(line)
             if current_extinf is not None:
                 pending.append(current_extinf)
             current_extinf = line
         elif line.startswith("#"):
             pending.append(line)
+            raw_lines.append(line)
         else:
             extinf = current_extinf or "#EXTINF:-1," + _safe_directive("Channel")
             title = extinf.split(",", 1)[1].strip() if "," in extinf else ""
@@ -42,11 +45,13 @@ def parse_m3u(text):
                 "attributes": attrs,
                 "extinf": extinf,
                 "directives": list(pending),
+                "raw_lines": list(raw_lines),
             }
             if "group-title" in attrs:
                 record["group"] = attrs["group-title"]
             records.append(record)
             pending = []
+            raw_lines = []
             current_extinf = None
     if current_extinf is not None:
         pending.append(current_extinf)
