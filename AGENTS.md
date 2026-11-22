@@ -67,4 +67,5 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - Keep `START_NOT_STICKY` unchanged unless separate evidence proves a lifecycle change is needed.
 - Device validation must distinguish source checks from real-world recovery. Do not claim process-death recovery is proven until naturally observed or explicitly tested on-device.
 
+- On reattach, the recovery snapshot must target the exact pane ID stored in `@termux_toolbox_capture_pane`; never use the session's currently active pane as a substitute.
 - On a verified reattach, replay a bounded tmux `capture-pane -p -e -S -` snapshot before live PTY frames so useful scrollback can return after process loss. Treat it as best-effort text/ANSI history, not an exact restoration of cursor, terminal modes, or unlimited scrollback.
