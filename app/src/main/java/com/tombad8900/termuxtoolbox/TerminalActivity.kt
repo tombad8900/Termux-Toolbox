@@ -45,6 +45,7 @@ class TerminalActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var tabs: LinearLayout
     private val sessions = ConcurrentHashMap<String, Boolean>()
+    private val renderedOutputSequences = ConcurrentHashMap<String, Long>()
     private var terminalService: TerminalKeepAliveService? = null
     private var serviceBound = false
     private var startupHandled = false
@@ -87,9 +88,12 @@ class TerminalActivity : Activity() {
     private var keepAliveRequested = false
 
     private val terminalSessionListener = object : TerminalSessionListener {
-        override fun onTerminalOutput(sessionId: String, data: String) {
+        override fun onTerminalOutput(sessionId: String, data: String, sequence: Long) {
             mainHandler.post {
                 if (!destroyed && pageReady && sessions.containsKey(sessionId)) {
+                    val lastRendered = renderedOutputSequences[sessionId] ?: 0L
+                    if (sequence <= lastRendered) return@post
+                    renderedOutputSequences[sessionId] = sequence
                     terminalWeb.evaluateJavascript(
                         "window.ToolboxTerminal.write(" +
                             JSONObject.quote(sessionId) + "," +
@@ -106,6 +110,7 @@ class TerminalActivity : Activity() {
             sessionPersistentNames.remove(info.id)
             sessionDirectories.remove(info.id)
             captureEnabledSessions.remove(info.id)
+            renderedOutputSequences.remove(info.id)
             removeSavedSession(info.persistentName)
             terminalWeb.evaluateJavascript(
                 "window.ToolboxTerminal.removeSession(" +
@@ -170,10 +175,23 @@ class TerminalActivity : Activity() {
                 "window.ToolboxTerminal.createSession(" +
                     JSONObject.quote(info.id) + ")", null
             )
+            restoreTerminalOutput(info.id)
         }
         val active = existing.first()
         activateSession(active.id)
         showStatus("تم الاتصال بـ " + existing.size + " جلسة قائمة دون إعادة إنشائها.")
+    }
+
+    private fun restoreTerminalOutput(sessionId: String) {
+        val snapshot = terminalService?.outputSnapshot(sessionId) ?: return
+        renderedOutputSequences[sessionId] = snapshot.sequence
+        if (snapshot.base64.isNotEmpty()) {
+            terminalWeb.evaluateJavascript(
+                "window.ToolboxTerminal.write(" +
+                    JSONObject.quote(sessionId) + "," +
+                    JSONObject.quote(snapshot.base64) + ")", null
+            )
+        }
     }
 
     companion object {
@@ -545,6 +563,7 @@ class TerminalActivity : Activity() {
                 "window.ToolboxTerminal.createSession(" +
                     JSONObject.quote(info.id) + ")", null
             )
+            restoreTerminalOutput(info.id)
             activateSession(info.id)
             showStatus(info.label + (if (restoreOnly) " استُعيدت" else " متصلة") + " — " + cwd)
         }
@@ -715,6 +734,7 @@ class TerminalActivity : Activity() {
                     sessionPersistentNames.remove(id)
                     sessionDirectories.remove(id)
                     captureEnabledSessions.remove(id)
+                    renderedOutputSequences.remove(id)
                     removeSavedSession(persistentName)
                     if (nanoSessionId == id) {
                         nanoSessionId = null
@@ -1018,6 +1038,7 @@ class TerminalActivity : Activity() {
         terminalService?.setListener(null)
         sessions.clear()
         captureEnabledSessions.clear()
+        renderedOutputSequences.clear()
         ioExecutor.shutdownNow()
         if (::commandClient.isInitialized) commandClient.close()
         if (serviceBound) {
