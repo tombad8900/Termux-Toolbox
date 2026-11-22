@@ -387,3 +387,9 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - Changed the capture-session marker value from `1` to `2`; sessions created with the earlier raw-OSC protocol are not misidentified as compatible and must be recreated.
 - Kotlin capture parsing was left unchanged because tmux removes the DCS wrapper before forwarding the OSC markers to the PTY stream.
 - Validation still pending: Python syntax check, Bash hook behavior, real tmux passthrough, full-output capture (including the 12,000-line case), Android build, and on-device copy test. No build or device test is claimed.
+
+
+## 2026-11-22 — Strip terminal character-set designation escapes from copied output
+- Confirmed from the copied UTF-8 hex dump that Arabic/English bytes and LF separators are intact; the apparent split around Arabic text is bidirectional rendering, not inserted newline bytes.
+- Extended the copy-time ANSI/terminal escape filter to remove ISO-2022 character-set designation sequences such as ESC ( B (and corresponding G0/G1/G2/G3 forms), while retaining existing CSI/OSC/DCS filtering and leaving captured bytes, UTF-8 decoding, and newline normalization unchanged.
+- Device verification pending: rebuild and confirm ESC(B no longer appears while Arabic, English, punctuation, and line breaks remain unchanged.
