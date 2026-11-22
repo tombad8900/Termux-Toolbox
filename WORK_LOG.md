@@ -373,3 +373,9 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - Validation status: source-level review only; Android build and device runtime test are still required.
 
 - تحقق إضافي على بيئة تطوير مساعدة: اجتاز hook اختبار `bash -n` واختبار Bash تفاعلي لعلامتي البداية والنهاية والحفاظ على رمز الخروج؛ اجتاز `TerminalCommandCapture.kt` ترجمة `kotlinc` واختبار تدفق بعلامات مجزأة وتكرار بداية ونص يتجاوز 2 MB مع إزالة ANSI. لم يُنفذ بعد بناء Android أو اختبار على الجهاز.
+
+
+## 2026-11-22 — Fix OSC capture marker escaping
+- Root cause: the Python bridge's Bash hook over-escaped `\\033` and `\\007`, causing Bash `printf`/ANSI-C quoting to emit literal escape text instead of OSC control bytes. The hook variable names still contained `tbx`, so the shell-side presence check alone did not reveal the problem.
+- Fixed the `PROMPT_CAPTURE_HOOK` start/end marker escapes without changing the preserved PS0 content or capture protocol.
+- Validation: executed the exact corrected hook string with Bash; confirmed the emitted byte stream contains exactly one `ESC ] 777;tbx;end BEL` and one `ESC ] 777;tbx;start BEL`, with exit status 0. Android build and on-device copy test remain pending.
