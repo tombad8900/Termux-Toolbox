@@ -400,3 +400,11 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - Installed/tested build on the Android device using a fresh terminal session and copied the output of `printf 'بداية الاختبار | START 123\nمرحبا بالعالم | HELLO 456\nالنهاية | END 789\n'`.
 - Device result: copied text contained all three Arabic/English lines, digits, separators, and line breaks; the stray `ESC(B` sequence was absent. The reported copy output showed no extra blank lines.
 - Scope: this verifies removal of the observed character-set escape artifact and preservation of this mixed UTF-8 sample. Large-output stress behavior was not re-tested as part of this fix.
+
+
+## 2026-11-22 — تنفيذ أولي لنسخ دفعات الأوامر متعددة الأسطر
+- سبب المشكلة: زر النسخ كان يقرأ ملف التقاط الأمر الأخير فقط؛ وعند لصق عدة أوامر كأسطر منفصلة كانت بداية كل التقاط جديد تستبدل ملف الأمر السابق.
+- التعديل: إضافة كشف إدخال متعدد الأسطر من بيانات xterm المرسلة، وتجميع مقاطع الالتقاط المتتابعة في ملف واحد حتى تنتهي الدفعة؛ الإدخال العادي أحادي السطر يظل على سلوك نسخ الأمر الأخير.
+- الملفات: `TerminalCommandCapture.kt` و`TerminalActivity.kt`.
+- التحقق: لم يُبنَ التطبيق بعد هذا التعديل؛ يلزم فحص compile واختبار فعلي بلصق دفعة من عدة أوامر ثم نسخها، واختبار منفصل لأمر عادي.
+- القيد المقصود: لا تُجمع الأوامر التي يكتبها المستخدم منفردة واحدًا بعد الآخر؛ التجميع خاص بحدث اللصق متعدد الأسطر حتى لا تختلط جلسات العمل المستقلة.
