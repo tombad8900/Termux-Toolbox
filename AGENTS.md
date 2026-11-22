@@ -47,3 +47,10 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - Keep onOutput for terminal rendering and onCapture for TerminalCommandCapture.accept; do not feed both streams into the same capture parser.
 - Verify Python syntax, bridge protocol, restore behavior, high-volume output, UTF-8, and interactive TUI behavior before calling this transport complete.
 - The focused device integration test is scripts/test-termux-local-bridge-capture.py; run it on Termux with tmux installed after py_compile. It verifies the private FIFO capture path, multiline UTF-8 output, large output, and reattachment.
+
+
+## Terminal scrollback restoration
+- The background service owns a bounded, byte-exact PTY output history for each live session (currently the most recent 256 KiB per session).
+- On Activity/WebView recreation, create the xterm instance, replay the service snapshot, then accept only live output frames with sequence numbers newer than the snapshot. This prevents duplicate output during reconnect races.
+- Keep screen-output history separate from command-output capture files. Never re-run shell commands to reconstruct the screen.
+- If the history limit or terminal escape-state truncation affects restoration, report the limitation accurately; do not claim an unlimited or pixel-identical screen restore.
