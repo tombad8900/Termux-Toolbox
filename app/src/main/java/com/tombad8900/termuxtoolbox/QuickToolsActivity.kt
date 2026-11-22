@@ -57,7 +57,8 @@ class QuickToolsActivity : Activity() {
         scroll.addView(root)
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(outer)
-        loadTools()
+        val installed = getSharedPreferences("quick_tools", MODE_PRIVATE).getInt("installed_version", 0)
+        if (installed < INSTALL_VERSION) installTools() else loadTools()
     }
 
     private fun library() {
@@ -199,7 +200,7 @@ class QuickToolsActivity : Activity() {
     private fun editor(existing: Tool?, initial: String) {
         val code = EditText(this).apply {
             setText(initial)
-            hint = "كود Python: TOOL_ID وTOOL_NAME وrun(raw, options)"
+            hint = "تنبيه: كود الإضافة يعمل بصلاحيات Termux؛ استخدم كودًا موثوقًا فقط.\n\nيجب تعريف TOOL_ID وTOOL_NAME وrun(raw, options)."
             minLines = 12
             textSize = 12f
             typeface = Typeface.MONOSPACE
