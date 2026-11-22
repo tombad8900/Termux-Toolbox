@@ -484,7 +484,7 @@ class TerminalActivity : Activity() {
         }
     }
 
-    private fun saveSessionMetadata(name: String, cwd: String, label: String) {
+    private fun saveSessionMetadata(name: String, cwd: String, label: String): Boolean {
         val all = readSavedSessions().filterNot { it.name == name }.toMutableList()
         all.add(SavedTerminalSession(name, cwd, label))
         val array = org.json.JSONArray()
@@ -496,9 +496,7 @@ class TerminalActivity : Activity() {
                     .put("label", it.label)
             )
         }
-        check(savedSessionsPrefs().edit().putString("sessions", array.toString()).commit()) {
-            "تعذر حفظ بيانات الجلسة"
-        }
+        return savedSessionsPrefs().edit().putString("sessions", array.toString()).commit()
     }
 
     private fun removeSavedSession(name: String) {
@@ -561,7 +559,15 @@ class TerminalActivity : Activity() {
                 ?.takeIf { it.isNotBlank() }
                 ?: ("جلسة " + (sessionNames.size + openingSessions + 1))
         )
-        transientSessionStore.put(TransientTerminalSession(pending.persistentName, pending.cwd, pending.label, System.currentTimeMillis()))
+        val recorded = runCatching {
+            transientSessionStore.put(TransientTerminalSession(
+                pending.persistentName, pending.cwd, pending.label, System.currentTimeMillis()
+            ))
+        }.getOrDefault(false)
+        if (!recorded) {
+            showStatus("تعذر حفظ بيانات التعافي؛ لم تُنشأ جلسة قد يصعب استعادتها.")
+            return
+        }
         openingSessions++
 
         val currentEndpoint = endpoint
@@ -762,7 +768,10 @@ class TerminalActivity : Activity() {
                 }
                 val label = nameInput.text.toString().trim().take(40)
                     .ifBlank { sessionNames[id] ?: "جلسة محفوظة" }
-                saveSessionMetadata(persistent, cwd, label)
+                if (!saveSessionMetadata(persistent, cwd, label)) {
+                    showStatus("تعذر حفظ بيانات الجلسة؛ لم يتغير تصنيفها.")
+                    return@setOnClickListener
+                }
                 transientSessionStore.remove(persistent)
                 sessionNames[id] = label
                 renderTabs()
