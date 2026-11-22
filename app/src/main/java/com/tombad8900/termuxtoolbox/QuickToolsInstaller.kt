@@ -78,6 +78,7 @@ class QuickToolsInstaller(
             )
         ) { result ->
             context.revokeUriPermission(transfer.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            QuickToolsBundleProvider.removeBundle(transfer.id)
             callback(result)
         }
     }
