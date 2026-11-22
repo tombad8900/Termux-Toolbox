@@ -393,3 +393,10 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - Confirmed from the copied UTF-8 hex dump that Arabic/English bytes and LF separators are intact; the apparent split around Arabic text is bidirectional rendering, not inserted newline bytes.
 - Extended the copy-time ANSI/terminal escape filter to remove ISO-2022 character-set designation sequences such as ESC ( B (and corresponding G0/G1/G2/G3 forms), while retaining existing CSI/OSC/DCS filtering and leaving captured bytes, UTF-8 decoding, and newline normalization unchanged.
 - Device verification pending: rebuild and confirm ESC(B no longer appears while Arabic, English, punctuation, and line breaks remain unchanged.
+
+
+## 2026-11-22 — Device verification: terminal charset escape filtering
+- Rebuilt the debug APK successfully with Gradle 9.9.2 after the `TerminalCommandCapture.kt` charset-designation filter update.
+- Installed/tested build on the Android device using a fresh terminal session and copied the output of `printf 'بداية الاختبار | START 123\nمرحبا بالعالم | HELLO 456\nالنهاية | END 789\n'`.
+- Device result: copied text contained all three Arabic/English lines, digits, separators, and line breaks; the stray `ESC(B` sequence was absent. The reported copy output showed no extra blank lines.
+- Scope: this verifies removal of the observed character-set escape artifact and preservation of this mixed UTF-8 sample. Large-output stress behavior was not re-tested as part of this fix.
