@@ -156,14 +156,95 @@ internal class TerminalCommandCapture(private val file: File) {
         output?.flush()
         if (!file.isFile) return@synchronized ""
         val raw = String(file.readBytes(), Charsets.UTF_8)
-        val ansi = Regex(
-            "\u001B(?:\\[[0-?]*[ -/]*[@-~]|\\][^\u0007]*(?:\u0007|\u001B\\\\)|[PX^_].*?\u001B\\\\|[()][0-9A-Z]|[*+][0-9A-Z]|[-./][0-9A-Z]|[@-_])",
-            setOf(RegexOption.DOT_MATCHES_ALL)
-        )
-        ansi.replace(raw, "")
+        stripTerminalEscapes(raw)
             .replace("\r\n", "\n")
             .replace('\r', '\n')
             .replace("\u0008", "")
+    }
+
+    /**
+     * Removes terminal control sequences without regex spanning across unrelated
+     * output. OSC ends at BEL or ST; DCS/SOS/PM/APC end only at ST.
+     */
+    private fun stripTerminalEscapes(value: String): String {
+        val result = StringBuilder(value.length)
+        var index = 0
+
+        while (index < value.length) {
+            if (value[index] != '\u001B' || index + 1 >= value.length) {
+                if (value[index] != '\u001B') result.append(value[index])
+                index++
+                continue
+            }
+
+            val introducer = value[index + 1]
+            when (introducer) {
+                '[' -> {
+                    // CSI: ESC [ parameters/intermediates ... final byte.
+                    index += 2
+                    while (index < value.length) {
+                        val code = value[index].code
+                        index++
+                        if (code in 0x40..0x7E) break
+                    }
+                }
+
+                ']' -> {
+                    // OSC: BEL or the two-byte ST terminator (ESC backslash).
+                    index += 2
+                    while (index < value.length) {
+                        when (value[index]) {
+                            '\u0007' -> {
+                                index++
+                                break
+                            }
+                            '\u001B' -> {
+                                if (index + 1 < value.length && value[index + 1] == '\\\\') {
+                                    index += 2
+                                    break
+                                }
+                                index++
+                            }
+                            else -> index++
+                        }
+                    }
+                }
+
+                'P', 'X', '^', '_' -> {
+                    // DCS, SOS, PM and APC: terminate only on ST.
+                    index += 2
+                    while (index < value.length) {
+                        if (value[index] == '\u001B' &&
+                            index + 1 < value.length &&
+                            value[index + 1] == '\\\\'
+                        ) {
+                            index += 2
+                            break
+                        }
+                        index++
+                    }
+                }
+
+                '(', ')', '*', '+', '-', '.', '/' -> {
+                    // Character-set designation / single-shift selector.
+                    index = (index + 2).coerceAtMost(value.length)
+                }
+
+                else -> {
+                    // Generic ESC sequence: consume intermediates then final.
+                    index += 1
+                    while (index < value.length && value[index].code in 0x20..0x2F) {
+                        index++
+                    }
+                    if (index < value.length && value[index].code in 0x30..0x7E) {
+                        index++
+                    } else if (index == 1) {
+                        index++
+                    }
+                }
+            }
+        }
+        return result.toString()
     }
 
     fun dispose() = synchronized(lock) {
