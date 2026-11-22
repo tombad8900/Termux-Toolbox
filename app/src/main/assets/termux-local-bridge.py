@@ -111,6 +111,8 @@ class PtySession:
         self.capture_fifo_path = None
         self.capture_tmux = None
         self.capture_pane = None
+        self.tmux_path = None
+        self.created_persistent_session = False
         self.persistent_name = persistent_name
 
         self.master, self.slave = pty.openpty()
@@ -138,6 +140,7 @@ class PtySession:
                 tmux = shutil.which("tmux") or os.path.join(PREFIX, "bin", "tmux")
                 if not os.path.isfile(tmux) or not os.access(tmux, os.X_OK):
                     raise RuntimeError("tmux is not installed or executable")
+                self.tmux_path = tmux
 
                 existing = subprocess.run(
                     [tmux, "has-session", "-t", "=" + persistent_name],
@@ -189,6 +192,7 @@ class PtySession:
                             (": " + detail[:240] if detail else
                              " (tmux exit " + str(created.returncode) + ")")
                         )
+                    self.created_persistent_session = True
 
                     marked = subprocess.run(
                         [tmux, "set-option", "-t", persistent_name,
@@ -271,6 +275,15 @@ class PtySession:
             )
         except BaseException:
             self._stop_capture_pipe()
+            if self.created_persistent_session and self.tmux_path and persistent_name:
+                try:
+                    subprocess.run(
+                        [self.tmux_path, "kill-session", "-t", "=" + persistent_name],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL, timeout=5
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    pass
             self._close_fds()
             raise
         finally:
