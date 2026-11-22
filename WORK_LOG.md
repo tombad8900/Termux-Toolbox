@@ -449,3 +449,11 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - Extended the diagnostic COPY action to append the active session's Kotlin capture trace to the existing JavaScript input report.
 - Commits: `1c009dd3a2257a1e8cfd0e7ae55d663e23aa7914`, `a9f3b96c99636852a643860cfc0039b7f98c585e`.
 - Build and device verification are pending.
+
+
+## 2026-11-22 — استبدال Regex تنظيف تسلسلات الطرفية بماسح تسلسلي
+- استبدال Regex واسع قد يمتد عبر مخرجات لاحقة بماسح حرفي يتعامل منفصلًا مع CSI وOSC وDCS/SOS/PM/APC وتسلسلات تعيين محارف ESC.
+- OSC ينتهي عند BEL أو ST؛ أما DCS/SOS/PM/APC فتنتهي عند ST فقط. لا يعتمد المسح على DOT_MATCHES_ALL ولا يعبر إلى تسلسلات لاحقة بحثًا عن نهاية غير مطابقة.
+- الحفاظ على تطبيع CRLF/CR وإزالة Backspace بعد تنظيف التحكم.
+- Commits: 72a55940a4cfa3fb8a46c7c44794fd465b15c828، ثم تصحيح حرف ST في Kotlin: c10839e3b13d93f7a0365a8c0d8001415adb4543.
+- التحقق: مراجعة المصدر بعد التصحيح؛ بناء Android واختبار Kotlin على الجهاز لم ينفذا بعد. الاختبار المطلوب يشمل OSC المنتهي بـ BEL وST، وDCS مع نص بعده، ومخرجات عربية/إنجليزية ودفعة printf المختلطة.
