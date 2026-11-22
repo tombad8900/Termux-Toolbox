@@ -97,7 +97,7 @@ class Client:
                  ready.decode() + "'\n").encode()
             ).decode(),
         })
-        self.output_until(ready)
+        self.replayed_output = self.output_until(ready)
         return item
 
     def command(self, command, marker):
@@ -176,7 +176,7 @@ try:
         "RESTORE_CHECK_DONE",
     )
     assert b"survived_disconnect" in result, repr(result[-500:])
-    assert b"FIRST_VALUE_SET" in result, repr(result[-2000:])
+    assert b"FIRST_VALUE_SET" in second.replayed_output, repr(second.replayed_output[-2000:])
     print("TMUX_SHELL_STATE_RESTORED_OK")
     print("TMUX_SCROLLBACK_REPLAY_OK")
 
