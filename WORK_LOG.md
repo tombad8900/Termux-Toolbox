@@ -442,3 +442,10 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 - لم يتغير منطق الالتقاط عمدًا؛ هذا تعديل تشخيصي مؤقت وليس إصلاحًا للمشكلة.
 - Commit: `eab2d27cb53c1bc1ab9807e729ac4cfc95aed118`.
 - التحقق: لم يُنفذ بناء Android أو اختبار جهاز بعد. المطلوب تثبيت نسخة التشخيص، إعادة اختبار الدفعة التي تفقد سطرًا، ثم استخراج سجلات `TBX_CAPTURE` فقط.
+
+
+## 2026-11-22 — Export Kotlin capture trace
+- Persisted temporary `TBX_CAPTURE` events to the app cache so they can be collected without ADB/logcat access.
+- Extended the diagnostic COPY action to append the active session's Kotlin capture trace to the existing JavaScript input report.
+- Commits: `1c009dd3a2257a1e8cfd0e7ae55d663e23aa7914`, `a9f3b96c99636852a643860cfc0039b7f98c585e`.
+- Build and device verification are pending.
