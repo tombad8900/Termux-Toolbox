@@ -176,7 +176,9 @@ try:
         "RESTORE_CHECK_DONE",
     )
     assert b"survived_disconnect" in result, repr(result[-500:])
+    assert b"FIRST_VALUE_SET" in result, repr(result[-2000:])
     print("TMUX_SHELL_STATE_RESTORED_OK")
+    print("TMUX_SCROLLBACK_REPLAY_OK")
 
     second.sock.close()
     second.sock = None
