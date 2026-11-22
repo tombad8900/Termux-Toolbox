@@ -533,9 +533,12 @@ class TerminalActivity : Activity() {
             })
             panel.addView(row, fullWidth())
         }
+        val scroll = android.widget.ScrollView(this).apply {
+            addView(panel)
+        }
         dialog = AlertDialog.Builder(this)
             .setTitle("الجلسات المحفوظة")
-            .setView(panel)
+            .setView(scroll)
             .setNegativeButton("إغلاق", null)
             .setPositiveButton("حفظ الحالية", null)
             .create()
