@@ -26,8 +26,8 @@ internal class TerminalCommandCapture(private val file: File) {
     /** Marks a multiline paste as one copyable batch; ordinary single-line input keeps latest-command behavior. */
     fun noteInput(bytes: ByteArray) = synchronized(lock) {
         val input = String(bytes, Charsets.UTF_8)
-        val hasLineBreak = input.any { it == '\\n' || it == '\\r' }
-        val nonEmptyLines = input.split(Regex("[\\\\r\\\\n]+")).count { it.isNotBlank() }
+        val hasLineBreak = input.any { it == '\n' || it == '\r' }
+        val nonEmptyLines = input.split(Regex("[\\r\\n]+")).count { it.isNotBlank() }
         batchMode = hasLineBreak && nonEmptyLines >= 2
         batchHasOutput = false
         if (batchMode) {
@@ -88,7 +88,7 @@ internal class TerminalCommandCapture(private val file: File) {
                 input.read()
             }
             if (lastByte != 0x0A && lastByte != 0x0D) {
-                output?.write('\\n'.code)
+                output?.write('\n'.code)
             }
         }
         active = true
