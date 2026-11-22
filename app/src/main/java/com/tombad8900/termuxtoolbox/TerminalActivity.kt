@@ -221,9 +221,13 @@ class TerminalActivity : Activity() {
                         createSession(TermuxCommand.TERMUX_HOME)
                         return@post
                     }
-                    val verified = recorded.mapNotNull { saved ->
-                        val match = owned.firstOrNull { it.name == saved.persistentName && it.cwd == saved.cwd }
-                            ?: return@mapNotNull null
+                    val explicitlySaved = readSavedSessions().map { it.name }.toSet()
+                    val verified = recorded.filterNot {
+                        explicitlySaved.contains(it.persistentName)
+                    }.mapNotNull { saved ->
+                        val match = owned.firstOrNull {
+                            it.name == saved.persistentName && it.cwd == saved.cwd
+                        } ?: return@mapNotNull null
                         saved.copy(cwd = match.cwd)
                     }.take(4)
                     if (verified.isEmpty()) {
@@ -492,7 +496,9 @@ class TerminalActivity : Activity() {
                     .put("label", it.label)
             )
         }
-        savedSessionsPrefs().edit().putString("sessions", array.toString()).apply()
+        check(savedSessionsPrefs().edit().putString("sessions", array.toString()).commit()) {
+            "تعذر حفظ بيانات الجلسة"
+        }
     }
 
     private fun removeSavedSession(name: String) {
