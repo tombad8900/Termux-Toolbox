@@ -16,28 +16,29 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+data class QuickToolsTransfer(val id: String, val uri: Uri)
+
 private object QuickToolsTransfers {
-    data class Transfer(val id: String, val uri: Uri)
     private val inputs = ConcurrentHashMap<String, ByteArray>()
     private val outputs = ConcurrentHashMap<String, CompletableFuture<ByteArray>>()
     private val bundles = ConcurrentHashMap.newKeySet<String>()
     private fun newId() = UUID.randomUUID().toString().replace("-", "")
 
-    fun bundle(context: Context): Transfer {
+    fun bundle(context: Context): QuickToolsTransfer {
         val id = newId()
         bundles.add(id)
         val uri = Uri.parse("content://${QuickToolsBundleProvider.AUTHORITY}/bundle/$id")
         context.grantUriPermission("com.termux", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return Transfer(id, uri)
+        return QuickToolsTransfer(id, uri)
     }
-    fun input(context: Context, data: ByteArray): Transfer {
+    fun input(context: Context, data: ByteArray): QuickToolsTransfer {
         val id = newId()
         inputs[id] = data
         val uri = Uri.parse("content://${QuickToolsBundleProvider.AUTHORITY}/input/$id")
         context.grantUriPermission("com.termux", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return Transfer(id, uri)
     }
-    fun output(context: Context): Transfer {
+    fun output(context: Context): QuickToolsTransfer {
         val id = newId()
         outputs[id] = CompletableFuture()
         val uri = Uri.parse("content://${QuickToolsBundleProvider.AUTHORITY}/output/$id")
