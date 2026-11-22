@@ -14,10 +14,10 @@ ASSETS = ROOT / "app/src/main/assets/quicktools"
 RUNNER = ASSETS / "quicktools.py"
 EXPECTED = {"quicktools.py", "iptv_checker.py", "link_checker.py", "format_converter.py", "list_cleaner.py", "tool_manager.py"}
 
-def run(args, text=""):
+def run(args, text="", env=None):
     result = subprocess.run(
         [sys.executable, str(RUNNER), *args],
-        input=text, text=True, capture_output=True, check=True
+        input=text, text=True, capture_output=True, check=True, env=env
     )
     return json.loads(result.stdout)
 
@@ -123,6 +123,9 @@ def run(raw, options):
         assert "Manual Sample" in path.read_text(encoding="utf-8")
         disabled = manage("disable", "manual_sample")
         assert disabled.returncode == 0 and not path.exists()
+        listed_disabled = run(["--list-tools"], env=env)
+        entry = next(item for item in listed_disabled if item["id"] == "manual_sample")
+        assert entry["disabled"] and entry["filename"].endswith(".py.disabled")
         enabled = manage("enable", "manual_sample")
         assert enabled.returncode == 0 and path.exists()
         deleted = manage("delete", "manual_sample")
