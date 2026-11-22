@@ -3,7 +3,7 @@ import re
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 
 TOOL_ID = "iptv_checker"
 TOOL_NAME = "فاحص IPTV"
