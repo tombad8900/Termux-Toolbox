@@ -58,8 +58,8 @@ class QuickToolsActivity : Activity() {
         scroll.addView(root)
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(outer)
-        val installed = getSharedPreferences("quick_tools", MODE_PRIVATE).getInt("installed_version", 0)
-        if (installed < INSTALL_VERSION) installTools() else loadTools()
+        // Prefer an already-installed local bundle; this also supports manual APK extraction.
+        loadTools()
     }
 
     private fun library() {
@@ -321,6 +321,8 @@ class QuickToolsActivity : Activity() {
                     tools.add(Tool(item.getString("id"), item.getString("name"), item.optString("description"),
                         item.optString("source", "user"), item.optString("filename", item.getString("id") + ".py")))
                 }
+                getSharedPreferences("quick_tools", MODE_PRIVATE).edit()
+                    .putInt("installed_version", INSTALL_VERSION).apply()
                 status.text = "الأدوات جاهزة: " + tools.size
                 library()
             } catch (_: Exception) { status.text = "تعذر قراءة قائمة الأدوات." }
