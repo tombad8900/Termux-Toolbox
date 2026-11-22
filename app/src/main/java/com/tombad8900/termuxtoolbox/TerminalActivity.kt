@@ -7,6 +7,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
@@ -41,8 +44,10 @@ class TerminalActivity : Activity() {
     private lateinit var terminalWeb: WebView
     private lateinit var statusView: TextView
     private lateinit var tabs: LinearLayout
-    private val sessions = ConcurrentHashMap<String, TermuxPtySession>()
-    private val commandCaptures = ConcurrentHashMap<String, TerminalCommandCapture>()
+    private val sessions = ConcurrentHashMap<String, Boolean>()
+    private var terminalService: TerminalKeepAliveService? = null
+    private var serviceBound = false
+    private var startupHandled = false
     private val captureEnabledSessions = ConcurrentHashMap<String, Boolean>()
     private val sessionNames = LinkedHashMap<String, String>()
 
@@ -80,6 +85,96 @@ class TerminalActivity : Activity() {
     private val queuedDirectories = mutableListOf<PendingTerminalSession>()
     private var destroyed = false
     private var keepAliveRequested = false
+
+    private val terminalSessionListener = object : TerminalSessionListener {
+        override fun onTerminalOutput(sessionId: String, data: String) {
+            mainHandler.post {
+                if (!destroyed && pageReady && sessions.containsKey(sessionId)) {
+                    terminalWeb.evaluateJavascript(
+                        "window.ToolboxTerminal.write(" +
+                            JSONObject.quote(sessionId) + "," +
+                            JSONObject.quote(data) + ")", null
+                    )
+                }
+            }
+        }
+
+        override fun onTerminalExit(info: TerminalSessionInfo, exitCode: Int) {
+            if (destroyed) return
+            sessions.remove(info.id)
+            sessionNames.remove(info.id)
+            sessionPersistentNames.remove(info.id)
+            sessionDirectories.remove(info.id)
+            captureEnabledSessions.remove(info.id)
+            removeSavedSession(info.persistentName)
+            terminalWeb.evaluateJavascript(
+                "window.ToolboxTerminal.removeSession(" +
+                    JSONObject.quote(info.id) + ")", null
+            )
+            if (nanoSessionId == info.id) {
+                nanoSessionId = null
+                nanoSavePending = false
+            }
+            if (activeSessionId == info.id) {
+                activeSessionId = sessionNames.keys.lastOrNull()
+                val next = activeSessionId
+                if (next != null) activateSession(next) else {
+                    renderTabs()
+                    updateNanoControls()
+                }
+            } else {
+                renderTabs()
+                updateNanoControls()
+            }
+            showStatus(info.label + " انتهت برمز خروج " + exitCode)
+        }
+
+        override fun onTerminalError(message: String) {
+            if (!destroyed) showStatus(message.take(220))
+        }
+    }
+
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            val host = (binder as? TerminalKeepAliveService.LocalBinder)?.service()
+            terminalService = host
+            host?.setListener(terminalSessionListener)
+            endpoint = host?.bridgeEndpoint()
+            initializeTerminalWhenReady()
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            terminalService?.setListener(null)
+            terminalService = null
+            serviceBound = false
+            if (!destroyed) showStatus("انقطع اتصال واجهة التطبيق بخدمة الجلسات.")
+        }
+    }
+
+    private fun initializeTerminalWhenReady() {
+        if (destroyed || !pageReady || startupHandled) return
+        val host = terminalService ?: return
+        startupHandled = true
+        val existing = host.sessionSnapshot()
+        if (existing.isEmpty()) {
+            createSession(TermuxCommand.TERMUX_HOME)
+            return
+        }
+        existing.forEach { info ->
+            sessions[info.id] = true
+            sessionNames[info.id] = info.label
+            sessionPersistentNames[info.id] = info.persistentName
+            sessionDirectories[info.id] = info.cwd
+            captureEnabledSessions[info.id] = info.captureEnabled
+            terminalWeb.evaluateJavascript(
+                "window.ToolboxTerminal.createSession(" +
+                    JSONObject.quote(info.id) + ")", null
+            )
+        }
+        val active = existing.first()
+        activateSession(active.id)
+        showStatus("تم الاتصال بـ " + existing.size + " جلسة قائمة دون إعادة إنشائها.")
+    }
 
     companion object {
         private const val REQUEST_POST_NOTIFICATIONS = 4108
@@ -134,6 +229,9 @@ class TerminalActivity : Activity() {
                 startService(intent)
             }
             keepAliveRequested = true
+            if (!serviceBound) {
+                serviceBound = bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+            }
         } catch (e: Exception) {
             keepAliveRequested = false
             Log.e("TBX_KEEPALIVE", "Could not start terminal foreground service", e)
@@ -265,7 +363,7 @@ class TerminalActivity : Activity() {
                     terminalWeb.evaluateJavascript(
                         "window.ToolboxTerminal && window.ToolboxTerminal.ready()", null
                     )
-                    createSession(TermuxCommand.TERMUX_HOME)
+                    initializeTerminalWhenReady()
                 }
             }
             loadUrl("file:///android_asset/terminal/index.html")
@@ -418,130 +516,37 @@ class TerminalActivity : Activity() {
         restoreOnly: Boolean = false,
         savedLabel: String? = null
     ) {
-        ioExecutor.execute {
-            try {
-                val session = TermuxPtySession.open(
-                    endpoint = bridge,
-                    cwd = cwd,
-                    persistentName = persistentName,
-                    restoreOnly = restoreOnly,
-                    onOutput = { id, data ->
-                        mainHandler.post {
-                            if (!destroyed && pageReady && sessions.containsKey(id)) {
-                                terminalWeb.evaluateJavascript(
-                                    "window.ToolboxTerminal.write(" +
-                                        JSONObject.quote(id) + "," +
-                                        JSONObject.quote(data) + ")", null
-                                )
-                            }
-                        }
-                    },
-                    onCapture = { id, data ->
-                        commandCaptures[id]?.let { capture ->
-                            runCatching {
-                                capture.accept(Base64.decode(data, Base64.DEFAULT))
-                            }.onFailure { error ->
-                                Log.e(
-                                    "TBX_CAPTURE",
-                                    "onCapture Base64.decode/accept failed session=$id dataLen=${data.length}",
-                                    error
-                                )
-                            }
-                        }
-                    },
-                    onExit = { id, code ->
-                        mainHandler.post {
-                            if (!destroyed) {
-                                val label = sessionNames.remove(id) ?: savedLabel ?: "الجلسة"
-                                sessionPersistentNames.remove(id)
-                                sessionDirectories.remove(id)
-                                commandCaptures.remove(id)?.dispose()
-                                captureEnabledSessions.remove(id)
-                                removeSavedSession(persistentName)
-                                sessions.remove(id)?.close()
-                                terminalWeb.evaluateJavascript(
-                                    "window.ToolboxTerminal.removeSession(" +
-                                        JSONObject.quote(id) + ")", null
-                                )
-                                if (nanoSessionId == id) {
-                                    nanoSessionId = null
-                                    nanoSavePending = false
-                                }
-                                if (activeSessionId == id) {
-                                    activeSessionId = sessionNames.keys.lastOrNull()
-                                    val next = activeSessionId
-                                    if (next != null) {
-                                        activateSession(next)
-                                    } else {
-                                        renderTabs()
-                                        updateNanoControls()
-                                    }
-                                } else {
-                                    renderTabs()
-                                    updateNanoControls()
-                                }
-                                showStatus(label + " انتهت برمز خروج " + code)
-                            }
-                        }
-                    },
-                    onError = { message ->
-                        mainHandler.post {
-                            if (!destroyed) {
-                                showStatus(message.take(220))
-                            }
-                        }
-                    }
-                )
-
-                mainHandler.post {
-                    openingSessions = (openingSessions - 1).coerceAtLeast(0)
-                    val label = savedLabel ?: ("جلسة " + (sessionNames.size + 1))
-
-                    if (destroyed || isFinishing) {
-                        session.close()
-                        return@post
-                    }
-
-                    sessions[session.sessionId] = session
-                    captureEnabledSessions[session.sessionId] = session.captureEnabled
-                    if (session.captureEnabled) {
-                        commandCaptures[session.sessionId] = TerminalCommandCapture(
-                            File(cacheDir, "terminal-command-${session.sessionId}.txt")
-                        )
-                    }
-                    sessionNames[session.sessionId] = label
-                    sessionPersistentNames[session.sessionId] = persistentName
-                    sessionDirectories[session.sessionId] = cwd
-
-                    terminalWeb.evaluateJavascript(
-                        "window.ToolboxTerminal.createSession(" +
-                            JSONObject.quote(session.sessionId) + ")", null
-                    )
-                    session.startReader()
-                    activateSession(session.sessionId)
-
-                    showStatus(
-                        label +
-                            (if (restoreOnly) " استُعيدت" else " متصلة") +
-                            " — " + cwd
-                    )
-                }
-            } catch (e: Exception) {
-                mainHandler.post {
-                    openingSessions = (openingSessions - 1).coerceAtLeast(0)
-                    if (!destroyed) {
-                        val message = if (restoreOnly) {
-                            "تعذرت استعادة الجلسة المحفوظة"
-                        } else {
-                            "تعذر إنشاء جلسة الطرفية"
-                        }
-                        showStatus(
-                            message + ": " +
-                                (e.message ?: e.javaClass.simpleName).take(220)
-                        )
-                    }
-                }
+        val host = terminalService
+        if (host == null) {
+            openingSessions = (openingSessions - 1).coerceAtLeast(0)
+            showStatus("خدمة إدارة الجلسات غير متاحة حاليًا.")
+            return
+        }
+        val label = savedLabel ?: ("جلسة " + (sessionNames.size + 1))
+        host.openSession(
+            bridge = bridge,
+            cwd = cwd,
+            persistentName = persistentName,
+            label = label,
+            restoreOnly = restoreOnly
+        ) { info, error ->
+            openingSessions = (openingSessions - 1).coerceAtLeast(0)
+            if (destroyed || isFinishing) return@openSession
+            if (info == null) {
+                showStatus(error ?: "تعذر فتح جلسة الطرفية.")
+                return@openSession
             }
+            sessions[info.id] = true
+            captureEnabledSessions[info.id] = info.captureEnabled
+            sessionNames[info.id] = info.label
+            sessionPersistentNames[info.id] = info.persistentName
+            sessionDirectories[info.id] = info.cwd
+            terminalWeb.evaluateJavascript(
+                "window.ToolboxTerminal.createSession(" +
+                    JSONObject.quote(info.id) + ")", null
+            )
+            activateSession(info.id)
+            showStatus(info.label + (if (restoreOnly) " استُعيدت" else " متصلة") + " — " + cwd)
         }
     }
 
@@ -688,8 +693,8 @@ class TerminalActivity : Activity() {
             showStatus("تعذر تحديد الجلسة المحفوظة.")
             return
         }
-        val bridge = endpoint ?: run {
-            showStatus("خدمة الطرفية غير متصلة.")
+        val host = terminalService ?: run {
+            showStatus("خدمة إدارة الجلسات غير متصلة.")
             return
         }
 
@@ -699,44 +704,32 @@ class TerminalActivity : Activity() {
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("حذف") { _, _ ->
                 showStatus("جارٍ حذف الجلسة...")
-                ioExecutor.execute {
-                    val result = runCatching {
-                        TermuxPtySession.destroyPersistent(bridge, persistentName)
+                host.destroyPersistentSession(persistentName) { success, error ->
+                    if (destroyed) return@destroyPersistentSession
+                    if (!success) {
+                        showStatus("تعذر حذف الجلسة: " + (error ?: "لم يؤكد الخادم الحذف"))
+                        return@destroyPersistentSession
                     }
-                    mainHandler.post {
-                        if (destroyed) return@post
-                        if (result.isFailure || result.getOrDefault(false).not()) {
-                            showStatus("تعذر حذف الجلسة: " +
-                                (result.exceptionOrNull()?.message ?: "لم يؤكد الخادم الحذف"))
-                            return@post
-                        }
-
-                        sessions.remove(id)?.close()
-                        sessionNames.remove(id)
-                        sessionPersistentNames.remove(id)
-                        sessionDirectories.remove(id)
-                        commandCaptures.remove(id)?.dispose()
-                        captureEnabledSessions.remove(id)
-                        removeSavedSession(persistentName)
-
-                        if (nanoSessionId == id) {
-                            nanoSessionId = null
-                            nanoSavePending = false
-                        }
-
-                        terminalWeb.evaluateJavascript(
-                            "window.ToolboxTerminal.removeSession(" +
-                                JSONObject.quote(id) + ")", null
-                        )
-                        activeSessionId = sessionNames.keys.lastOrNull()
-                        val next = activeSessionId
-                        if (next != null) {
-                            activateSession(next)
-                        } else {
-                            renderTabs()
-                            updateNanoControls()
-                            showStatus("حُذفت الجلسة نهائيًا.")
-                        }
+                    sessions.remove(id)
+                    sessionNames.remove(id)
+                    sessionPersistentNames.remove(id)
+                    sessionDirectories.remove(id)
+                    captureEnabledSessions.remove(id)
+                    removeSavedSession(persistentName)
+                    if (nanoSessionId == id) {
+                        nanoSessionId = null
+                        nanoSavePending = false
+                    }
+                    terminalWeb.evaluateJavascript(
+                        "window.ToolboxTerminal.removeSession(" +
+                            JSONObject.quote(id) + ")", null
+                    )
+                    activeSessionId = sessionNames.keys.lastOrNull()
+                    val next = activeSessionId
+                    if (next != null) activateSession(next) else {
+                        renderTabs()
+                        updateNanoControls()
+                        showStatus("حُذفت الجلسة نهائيًا.")
                     }
                 }
             }
@@ -877,20 +870,17 @@ class TerminalActivity : Activity() {
             return
         }
         if (!sessions.containsKey(id)) return
-        val capture = commandCaptures[id]
-        if (capture == null) {
-            showStatus(
-                if (captureEnabledSessions[id] == false) {
-                    "هذه جلسة قديمة؛ افتح جلسة جديدة لاستخدام نسخ مخرجات الأمر."
-                } else {
-                    "لم تُلتقط مخرجات أمر بعد. نفّذ أمرًا ثم حاول النسخ."
-                }
-            )
+        if (captureEnabledSessions[id] == false) {
+            showStatus("هذه جلسة قديمة؛ افتح جلسة جديدة لاستخدام نسخ مخرجات الأمر.")
+            return
+        }
+        val host = terminalService ?: run {
+            showStatus("خدمة الجلسات غير متاحة.")
             return
         }
         showStatus("جارٍ تجهيز مخرجات الأمر الأخير أو الدفعة متعددة الأسطر...")
         ioExecutor.execute {
-            val result = runCatching { capture.readLatestText() }
+            val result = runCatching { host.readLatestOutput(id) }
             mainHandler.post {
                 if (destroyed || activeSessionId != id || !sessions.containsKey(id)) return@post
                 val text = result.getOrNull()
@@ -959,24 +949,11 @@ class TerminalActivity : Activity() {
 
         @JavascriptInterface
         fun sendInput(sessionId: String, base64Data: String) {
-            val capture = commandCaptures[sessionId]
-            if (capture != null && base64Data.length <= 90000) {
-                runCatching { Base64.decode(base64Data, Base64.DEFAULT) }
-                    .onFailure { error ->
-                        Log.e(
-                            "TBX_CAPTURE",
-                            "sendInput Base64.decode failed session=$sessionId dataLen=${base64Data.length}",
-                            error
-                        )
-                    }
-                    .getOrNull()
-                    ?.let(capture::noteInput)
-            }
-            sessions[sessionId]?.sendInput(base64Data)
+            terminalService?.sendInput(sessionId, base64Data)
         }
         @JavascriptInterface
         fun onResize(sessionId: String, rows: Int, cols: Int) {
-            sessions[sessionId]?.resize(rows, cols)
+            terminalService?.resize(sessionId, rows, cols)
         }
     }
 
@@ -1038,16 +1015,14 @@ class TerminalActivity : Activity() {
 
     override fun onDestroy() {
         destroyed = true
-        sessions.values.forEach { it.close() }
+        terminalService?.setListener(null)
         sessions.clear()
-        commandCaptures.values.forEach { it.dispose() }
-        commandCaptures.clear()
         captureEnabledSessions.clear()
         ioExecutor.shutdownNow()
         if (::commandClient.isInitialized) commandClient.close()
-        if (keepAliveRequested) {
-            stopService(Intent(this, TerminalKeepAliveService::class.java))
-            keepAliveRequested = false
+        if (serviceBound) {
+            try { unbindService(serviceConnection) } catch (_: Exception) {}
+            serviceBound = false
         }
         if (::terminalWeb.isInitialized) {
             terminalWeb.removeJavascriptInterface("NativeTerminal")
