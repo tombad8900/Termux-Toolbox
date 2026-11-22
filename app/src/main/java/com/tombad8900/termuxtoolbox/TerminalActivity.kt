@@ -70,7 +70,7 @@ class TerminalActivity : Activity() {
     private lateinit var nanoHideButton: Button
     private lateinit var nanoToolsScroll: HorizontalScrollView
     private lateinit var nanoShowButton: Button
-    private var nanoToolsVisible: Boolean = true
+    private var nanoToolsVisible: Boolean = false
     private var pageReady = false
     private var restoreStarted = false
     private var bridgeStarting = false
@@ -146,6 +146,37 @@ class TerminalActivity : Activity() {
         root.addView(toolsScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
         ))
+
+        // Nano-only controls: keep them out of the normal terminal UI.
+        nanoToolsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            visibility = View.GONE
+        }
+        val nanoTools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        nanoSaveButton = controlButton("حفظ (Ctrl+O)") { saveNanoFile() }
+        nanoConfirmSaveButton = controlButton("تأكيد الحفظ") { confirmNanoSave() }
+        nanoExitButton = controlButton("خروج (Ctrl+X)") { exitNano() }
+        val nanoYesButton = controlButton("نعم") { sendTextToActive("y") }
+        val nanoNoButton = controlButton("لا") { sendTextToActive("n") }
+        nanoHideButton = controlButton("إخفاء") { hideNanoTools() }
+        nanoTools.addView(nanoSaveButton)
+        nanoTools.addView(nanoConfirmSaveButton)
+        nanoTools.addView(nanoExitButton)
+        nanoTools.addView(nanoYesButton)
+        nanoTools.addView(nanoNoButton)
+        nanoTools.addView(nanoHideButton)
+        nanoToolsScroll.addView(nanoTools)
+        root.addView(nanoToolsScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ))
+        nanoShowButton = controlButton("إظهار أدوات Nano") { showNanoTools() }.apply {
+            visibility = View.GONE
+        }
+        root.addView(nanoShowButton, fullWidth())
 
         terminalWeb = WebView(this).apply {
             setBackgroundColor(Color.rgb(11, 18, 32))
