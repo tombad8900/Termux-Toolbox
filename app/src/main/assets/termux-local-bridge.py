@@ -330,6 +330,12 @@ class PtySession:
                 raise RuntimeError(
                     "terminal pane already has a non-Toolbox pipe-pane; capture was not replaced"
                 )
+            with SESSIONS_LOCK:
+                previous = SESSIONS.get(owner_id)
+                if previous is not None and not previous.closed.is_set():
+                    raise RuntimeError(
+                        "this saved terminal session is already attached; capture was not moved"
+                    )
             stopped = self._tmux_run(["pipe-pane", "-t", pane_id])
             if stopped.returncode != 0:
                 raise RuntimeError("could not stop the previous Toolbox capture pipe")
