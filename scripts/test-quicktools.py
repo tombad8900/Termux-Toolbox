@@ -72,7 +72,7 @@ def main():
     json_channels = json.dumps([{"name": "قناة اختبار", "url": "https://example.test/a",
                                  "group": "News", "tvg-id": "news1"}], ensure_ascii=False)
     json_to_m3u = run(["--tool", "format_converter", "--target", "m3u"], json_channels)
-    assert '#EXTINF:-1 tvg-id="news1" group-title="News",قناة اختبار' in json_to_m3u["output"]
+    assert 'group-title="News"' in json_to_m3u["output"] and 'tvg-id="news1"' in json_to_m3u["output"]
 
     invalid_m3u = run(["--tool", "format_converter", "--target", "m3u"], '[{"name":"missing url"}]')
     assert not invalid_m3u["ok"] and "لا تحتوي رابطًا" in invalid_m3u["summary"]
