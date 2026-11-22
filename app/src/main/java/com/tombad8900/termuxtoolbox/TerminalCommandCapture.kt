@@ -199,7 +199,7 @@ internal class TerminalCommandCapture(private val file: File) {
                                 break
                             }
                             '\u001B' -> {
-                                if (index + 1 < value.length && value[index + 1] == '\\\\') {
+                                if (index + 1 < value.length && value[index + 1] == '\\') {
                                     index += 2
                                     break
                                 }
@@ -216,7 +216,7 @@ internal class TerminalCommandCapture(private val file: File) {
                     while (index < value.length) {
                         if (value[index] == '\u001B' &&
                             index + 1 < value.length &&
-                            value[index + 1] == '\\\\'
+                            value[index + 1] == '\\'
                         ) {
                             index += 2
                             break
