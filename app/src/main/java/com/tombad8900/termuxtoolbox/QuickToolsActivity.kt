@@ -31,7 +31,7 @@ class QuickToolsActivity : Activity() {
     private lateinit var saveButton: Button
     private val tools = mutableListOf<Tool>()
     private var lastOutput = ""
-    private var activeInput: QuickToolsBundleProvider.Transfer? = null
+    private var activeInput: QuickToolsTransfer? = null
     private var activeOutput: QuickToolsBundleProvider.Transfer? = null
     private val busy = AtomicBoolean(false)
     private val requestSave = 721
