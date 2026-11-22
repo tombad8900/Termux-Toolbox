@@ -620,7 +620,7 @@ def handle_client(conn, token):
                                 and os.path.isabs(cwd)):
                             owned.append({"name": name, "cwd": cwd})
                     send_frame(conn, send_lock, {
-                        "status": "OWNED_SESSIONS", "sessions": owned[:MAX_SESSIONS]
+                        "status": "OWNED_SESSIONS", "sessions": owned[:128]
                     })
                 except Exception as exc:
                     send_frame(conn, send_lock, {
