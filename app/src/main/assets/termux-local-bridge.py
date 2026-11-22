@@ -234,6 +234,11 @@ class PtySession:
             if self.process is not None:
                 self.exit_code = self.process.poll()
             self.finished.set()
+            # A completed PTY must stop consuming capacity even if its
+            # socket handler is still waiting for the client to close.
+            with SESSIONS_LOCK:
+                if SESSIONS.get(self.sid) is self:
+                    SESSIONS.pop(self.sid, None)
             if not self.closed.is_set():
                 try:
                     send_frame(conn, send_lock, {
