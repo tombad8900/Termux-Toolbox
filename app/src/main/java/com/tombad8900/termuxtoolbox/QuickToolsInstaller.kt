@@ -140,6 +140,8 @@ def install():
             os.makedirs(user, mode=0o700, exist_ok=True)
             os.chmod(tools, 0o700)
             os.chmod(user, 0o700)
+            if os.path.lexists(builtin) and not os.path.isdir(builtin):
+                raise ValueError("Built-in tools path is not a directory")
             os.mkdir(stage, 0o700)
             for name, expected in files.items():
                 if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]*\.py", name):
