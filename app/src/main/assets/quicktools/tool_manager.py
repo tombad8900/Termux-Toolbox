@@ -124,6 +124,8 @@ def main():
         backup(path)
         shutil.copy2(source, path)
         os.chmod(path, 0o600)
+        if disabled.exists():
+            disabled.unlink()
         print(json.dumps({"ok": True, "message": "تمت استعادة آخر نسخة احتياطية"}, ensure_ascii=False))
     elif action == "validate":
         code = sys.stdin.read()
