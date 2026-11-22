@@ -27,6 +27,8 @@ class QuickToolsActivity : Activity() {
     private lateinit var toolSpinner: Spinner
     private lateinit var modeSpinner: Spinner
     private lateinit var targetSpinner: Spinner
+    private lateinit var modeLabel: TextView
+    private lateinit var targetLabel: TextView
     private lateinit var runButton: Button
     private lateinit var saveButton: Button
     private val tools = mutableListOf<Tool>()
@@ -64,10 +66,12 @@ class QuickToolsActivity : Activity() {
         page.addView(text("الأداة", 13, true, 0xFF334155), top(18))
         toolSpinner = Spinner(this)
         page.addView(toolSpinner, top(4))
-        page.addView(text("خيارات الفحص", 13, true, 0xFF334155), top(12))
+        modeLabel = text("خيارات الفحص", 13, true, 0xFF334155)
+        page.addView(modeLabel, top(12))
         modeSpinner = spinner(listOf("عينة سريعة (50 رابطًا)", "فحص كامل"))
         page.addView(modeSpinner, top(4))
-        page.addView(text("صيغة التحويل", 13, true, 0xFF334155), top(10))
+        targetLabel = text("صيغة التحويل", 13, true, 0xFF334155)
+        page.addView(targetLabel, top(10))
         targetSpinner = spinner(listOf("JSON", "CSV", "TXT"))
         page.addView(targetSpinner, top(4))
 
@@ -91,6 +95,7 @@ class QuickToolsActivity : Activity() {
         page.addView(text("النتيجة", 14, true, 0xFF334155), top(18))
         output = text("ستظهر النتيجة هنا", 13, false, 0xFF1E293B).apply {
             typeface = Typeface.MONOSPACE
+            textDirection = View.TEXT_DIRECTION_LTR
             textIsSelectable = true
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(0xFFFFFFFF.toInt())
@@ -140,11 +145,26 @@ class QuickToolsActivity : Activity() {
                     tools.add(Tool(item.getString("id"), item.getString("name"), item.optString("description")))
                 }
                 toolSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, tools.map { it.name })
+                toolSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                    override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                    override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { updateOptionVisibility() }
+                }
+                updateOptionVisibility()
                 status.text = "الأدوات جاهزة: ${tools.size}"
             } catch (_: Exception) {
                 status.text = "تعذر قراءة قائمة الأدوات."
             }
         }
+    }
+
+    private fun updateOptionVisibility() {
+        val id = tools.getOrNull(toolSpinner.selectedItemPosition)?.id
+        val showCheck = id == "iptv_checker" || id == "link_checker"
+        val showTarget = id == "format_converter"
+        modeLabel.visibility = if (showCheck) View.VISIBLE else View.GONE
+        modeSpinner.visibility = if (showCheck) View.VISIBLE else View.GONE
+        targetLabel.visibility = if (showTarget) View.VISIBLE else View.GONE
+        targetSpinner.visibility = if (showTarget) View.VISIBLE else View.GONE
     }
 
     private fun runTool() {
