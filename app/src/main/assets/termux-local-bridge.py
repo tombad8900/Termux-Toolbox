@@ -223,6 +223,37 @@ class PtySession:
                         )
                         raise RuntimeError("could not enable terminal output capture")
                     self.capture_enabled = True
+                    pane_result = subprocess.run(
+                        [tmux, "display-message", "-p", "-t",
+                         "=" + persistent_name + ":0.0", "#{pane_id}"],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL, text=True, timeout=5
+                    )
+                    pane_id = pane_result.stdout.strip()
+                    if pane_result.returncode != 0 or not re.fullmatch(r"%[0-9]+", pane_id):
+                        raise RuntimeError("could not identify the terminal pane")
+                    saved_pane = subprocess.run(
+                        [tmux, "set-option", "-t", persistent_name,
+                         "@termux_toolbox_capture_pane", pane_id],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT, text=True, timeout=5
+                    )
+                    if saved_pane.returncode != 0:
+                        raise RuntimeError("could not save the terminal pane identity")
+
+                if self.capture_enabled:
+                    pane_option = subprocess.run(
+                        [tmux, "show-options", "-qv", "-t", persistent_name,
+                         "@termux_toolbox_capture_pane"],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL, text=True, timeout=5
+                    )
+                    pane_id = pane_option.stdout.strip()
+                    if pane_option.returncode != 0 or not re.fullmatch(r"%[0-9]+", pane_id):
+                        raise RuntimeError(
+                            "saved terminal session has no compatible capture pane; create a fresh session"
+                        )
+                    self._setup_capture_pipe(tmux, pane_id, persistent_name)
 
                 command = [
                     SETSID, "-c", tmux, "attach-session",
@@ -239,6 +270,7 @@ class PtySession:
                 env=env
             )
         except BaseException:
+            self._stop_capture_pipe()
             self._close_fds()
             raise
         finally:
@@ -248,6 +280,132 @@ class PtySession:
                 except OSError:
                     pass
                 self.slave = None
+
+    def _tmux_run(self, args):
+        return subprocess.run(
+            [self.capture_tmux] + args,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, timeout=5
+        )
+
+    def _cleanup_fifo_path(self, path):
+        if not path or not self.persistent_name:
+            return
+        prefix = os.path.join(
+            tempfile.gettempdir(), "tbx-capture-" + self.persistent_name + "-"
+        )
+        if not path.startswith(prefix):
+            return
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        parent = os.path.dirname(path)
+        if parent.startswith(prefix):
+            try:
+                os.rmdir(parent)
+            except OSError:
+                pass
+
+    def _setup_capture_pipe(self, tmux, pane_id, persistent_name):
+        self.capture_tmux = tmux
+        self.capture_pane = pane_id
+        active = self._tmux_run([
+            "display-message", "-p", "-t", pane_id, "#{pane_pipe}"
+        ])
+        if active.returncode != 0:
+            raise RuntimeError("could not inspect the terminal pane capture state")
+        owner = self._tmux_run([
+            "show-options", "-qv", "-p", "-t", pane_id,
+            "@termux_toolbox_capture_pipe"
+        ])
+        old_fifo = self._tmux_run([
+            "show-options", "-qv", "-p", "-t", pane_id,
+            "@termux_toolbox_capture_fifo"
+        ])
+        owner_id = owner.stdout.strip() if owner.returncode == 0 else ""
+        old_path = old_fifo.stdout.strip() if old_fifo.returncode == 0 else ""
+        if active.stdout.strip() == "1":
+            if not owner_id:
+                raise RuntimeError(
+                    "terminal pane already has a non-Toolbox pipe-pane; capture was not replaced"
+                )
+            stopped = self._tmux_run(["pipe-pane", "-t", pane_id])
+            if stopped.returncode != 0:
+                raise RuntimeError("could not stop the previous Toolbox capture pipe")
+        if owner_id:
+            self._tmux_run([
+                "set-option", "-p", "-u", "-t", pane_id,
+                "@termux_toolbox_capture_pipe"
+            ])
+        if old_path:
+            self._cleanup_fifo_path(old_path)
+            self._tmux_run([
+                "set-option", "-p", "-u", "-t", pane_id,
+                "@termux_toolbox_capture_fifo"
+            ])
+
+        self.capture_fifo_dir = tempfile.mkdtemp(
+            prefix="tbx-capture-" + persistent_name + "-"
+        )
+        self.capture_fifo_path = os.path.join(self.capture_fifo_dir, "output")
+        os.mkfifo(self.capture_fifo_path, 0o600)
+        self.capture_fd = os.open(
+            self.capture_fifo_path, os.O_RDWR | os.O_NONBLOCK
+        )
+        command = "exec cat > " + shlex.quote(self.capture_fifo_path)
+        started = self._tmux_run([
+            "pipe-pane", "-t", pane_id, command
+        ])
+        if started.returncode != 0:
+            self._close_capture_reader()
+            self._cleanup_fifo_path(self.capture_fifo_path)
+            raise RuntimeError(
+                "could not start tmux capture pipe: " +
+                (started.stdout or "").strip()[:180]
+            )
+        marked = self._tmux_run([
+            "set-option", "-p", "-t", pane_id,
+            "@termux_toolbox_capture_pipe", self.sid
+        ])
+        fifo_marked = self._tmux_run([
+            "set-option", "-p", "-t", pane_id,
+            "@termux_toolbox_capture_fifo", self.capture_fifo_path
+        ])
+        if marked.returncode != 0 or fifo_marked.returncode != 0:
+            self._tmux_run(["pipe-pane", "-t", pane_id])
+            self._close_capture_reader()
+            self._cleanup_fifo_path(self.capture_fifo_path)
+            raise RuntimeError("could not register Toolbox capture pipe")
+
+    def _close_capture_reader(self):
+        if self.capture_fd is not None:
+            try:
+                os.close(self.capture_fd)
+            except OSError:
+                pass
+            self.capture_fd = None
+
+    def _stop_capture_pipe(self):
+        if self.capture_tmux and self.capture_pane:
+            owner = self._tmux_run([
+                "show-options", "-qv", "-p", "-t", self.capture_pane,
+                "@termux_toolbox_capture_pipe"
+            ])
+            if owner.returncode == 0 and owner.stdout.strip() == self.sid:
+                self._tmux_run(["pipe-pane", "-t", self.capture_pane])
+                self._tmux_run([
+                    "set-option", "-p", "-u", "-t", self.capture_pane,
+                    "@termux_toolbox_capture_pipe"
+                ])
+                self._tmux_run([
+                    "set-option", "-p", "-u", "-t", self.capture_pane,
+                    "@termux_toolbox_capture_fifo"
+                ])
+        self._close_capture_reader()
+        self._cleanup_fifo_path(self.capture_fifo_path)
+        self.capture_fifo_path = None
+        self.capture_fifo_dir = None
 
     def start_reader(self, conn, send_lock):
         self.read_thread = threading.Thread(
