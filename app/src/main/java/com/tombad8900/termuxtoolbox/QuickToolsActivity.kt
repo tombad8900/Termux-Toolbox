@@ -418,7 +418,7 @@ class QuickToolsActivity : Activity() {
     }
 
     private fun duplicateTool(tool: Tool) {
-        val newId = "copy_" + System.currentTimeMillis().toString()
+        val newId = "copy_" + UUID.randomUUID().toString().replace("-", "")
         managerAction("duplicate", tool, listOf(newId, tool.name + " - نسخة"))
     }
 
