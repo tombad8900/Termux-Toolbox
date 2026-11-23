@@ -138,7 +138,7 @@ def parse_payload(data):
     return input_text, decoded
 
 def find_missing_module(error_text):
-    match = re.search(r"No module named [\\'\\"]([^\\'\\"]+)[\\'\\"]", error_text or "")
+    match = re.search(r"""No module named ['"]([^'"]+)['"]""", error_text or "")
     return match.group(1) if match else None
 
 def uses_argument_files(tree):
