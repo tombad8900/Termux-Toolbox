@@ -65,6 +65,7 @@ class QuickToolsActivity : Activity() {
     private val requestPickFiles = 722
     private val home = "\$HOME/.local/share/termux-toolbox/quick-tools/tools"
     private val homePath = TermuxCommand.TERMUX_HOME + "/.local/share/termux-toolbox/quick-tools/tools"
+    private val depsPath = TermuxCommand.TERMUX_HOME + "/.local/share/termux-toolbox/quick-tools/deps"
     private val pythonPath = TermuxCommand.TERMUX_PREFIX + "/bin/python"
 
     private data class PythonResponse(
@@ -733,6 +734,7 @@ class QuickToolsActivity : Activity() {
                             else -> {
                                 val completedSuccessfully = showResult(result.stdout.toByteArray(Charsets.UTF_8))
                                 if (completedSuccessfully) {
+                                    input.setText("")
                                     selectedFiles.clear()
                                     renderSelectedFiles()
                                 }
@@ -888,9 +890,16 @@ class QuickToolsActivity : Activity() {
 
     private fun offerMissingModule(moduleName: String) {
         if (!moduleName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*"))) return
+        val importName = moduleName.substringBefore(".")
+        val packageGuess = mapOf(
+            "bs4" to "beautifulsoup4", "yaml" to "PyYAML", "PIL" to "Pillow",
+            "cv2" to "opencv-python", "Crypto" to "pycryptodome",
+            "dateutil" to "python-dateutil", "dotenv" to "python-dotenv",
+            "yt_dlp" to "yt-dlp", "m3u8" to "m3u8", "cloudscraper" to "cloudscraper"
+        )[importName] ?: importName
         val packageField = EditText(this).apply {
             setSingleLine(true)
-            setText(moduleName.substringBefore("."))
+            setText(packageGuess)
             hint = "اسم الحزمة في pip"
         }
         val content = LinearLayout(this).apply {
@@ -910,15 +919,22 @@ class QuickToolsActivity : Activity() {
                     status.text = "اسم حزمة pip غير صالح."
                 } else {
                     status.text = "جارٍ تثبيت " + packageName + "..."
+                    val toolId = activeTool?.id
+                    if (toolId == null || !toolId.matches(Regex("[a-z][a-z0-9_]{1,39}"))) {
+                        status.text = "تعذر تحديد الإضافة صاحبة المكتبة."
+                        return@setPositiveButton
+                    }
                     executeWithInput(
                         ByteArray(0),
-                        listOf(pythonPath, "-m", "pip", "install", packageName),
-                        "تثبيت مكتبة Python",
+                        listOf(pythonPath, "-m", "pip", "install", "--disable-pip-version-check",
+                            "--target", "$depsPath/$toolId", packageName),
+                        "تثبيت مكتبة Python للإضافة",
                         300_000L
                     ) { result ->
                         if (result.transportError == null && result.exitCode == 0) {
-                            status.text = "تم تثبيت " + packageName + ". أعد تشغيل الأداة."
-                            Toast.makeText(this, "تم التثبيت", Toast.LENGTH_SHORT).show()
+                            status.text = "تم تجهيز " + packageName + " للإضافة. جارٍ إعادة التشغيل..."
+                            Toast.makeText(this, "تم التثبيت وإعادة الفحص", Toast.LENGTH_SHORT).show()
+                            runTool()
                         } else {
                             status.text = "تعذر تثبيت المكتبة: " +
                                 (result.stderr.ifBlank { result.stdout }.ifBlank { result.transportError ?: "تحقق من اتصال الإنترنت وpip." }).take(240)
