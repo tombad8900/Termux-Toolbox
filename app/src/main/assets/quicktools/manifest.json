@@ -1,11 +1,11 @@
 {
-  "version": 5,
+  "version": 6,
   "files": {
-    "quicktools.py": "0c8fffc43a04c09f1d53ffcbfffb8a349e6e6aff5bb4ec4c58197d421980ff0d",
-    "iptv_checker.py": "dd95985a92d3496747de29aacd57a465432443b86a1e013eba38449c30c01418",
-    "link_checker.py": "4167842adf291e57593d26738bc33fd680544628a683ab44517b42015fe1e413",
-    "format_converter.py": "5caf78d419e0dbbef10ab6ec9112d8798324ac531420b8ea8f5110661497ac44",
-    "list_cleaner.py": "cd8b1bf83a30b3c97ae99c40f997e9e3f8dc3ec33de4fc5ffddac0503842a04e",
-    "tool_manager.py": "ec6618b9aadbd0fa1a6af6d6c7f46ff76fe52f4b128ce35916b9e8fd04b39d8f"
+    "quicktools.py": "f47d1bb785e1610da0f3a338b275022332d292da25c7b99bdf33f2ac768a4ad1",
+    "iptv_checker.py": "910f67587c61e0d37daae71862a6f16d9fe94bf025ed18640da3978b9cf7d0fa",
+    "link_checker.py": "0cd0aef7fc62b556f354c94ff1c49146efaab09f1ee523b8bb55174732730e81",
+    "format_converter.py": "02f8a3c10ae19a19103b95ddcd0f2df74c72842c3b85a1078dee84a57f4193ec",
+    "list_cleaner.py": "8e6e6a42aa627d95930324a8862580d9be1d0285f0b223f53576087cc8eae6cc",
+    "tool_manager.py": "4cbb42fe24a0ac75b5363871632bd0cadca867d89a066dbec5cd41db3f062f1d"
   }
 }
