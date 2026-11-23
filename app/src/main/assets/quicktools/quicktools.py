@@ -241,7 +241,10 @@ def adapt_script_source(source, input_text):
         for target in targets:
             if isinstance(target, ast.Name):
                 names.append(target.id)
-        if not any(url_name.search(name) for name in names):
+        if not any(
+            url_name.search(name) and not re.search(r"(^|_)(base|api|endpoint|host|origin|referer)(_|$)", name, re.I)
+            for name in names
+        ):
             continue
         start_line = value.lineno - 1
         end_line = value.end_lineno - 1
