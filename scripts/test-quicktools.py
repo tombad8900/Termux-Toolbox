@@ -137,7 +137,7 @@ def run(raw, options):
 from collections import Counter
 
 text = input("الصق النص: ")
-words = re.findall(r"\\S+", text)
+words = re.findall(r"\S+", text)
 print("عدد الكلمات:", len(words))
 print(Counter(w.casefold() for w in words).most_common(10))
 """
@@ -148,7 +148,8 @@ print(Counter(w.casefold() for w in words).most_common(10))
         assert raw_result["ok"] and "عدد الكلمات: 4" in raw_result["output"]
         assert "('one', 2)" in raw_result["output"]
 
-        missing_script = "import quicktools_missing_dependency_for_test_12345\\n"
+        missing_script = """import quicktools_missing_dependency_for_test_12345
+"""
         assert manage("save", "missing_dependency", missing_script).returncode == 0
         missing_result = run(["--tool", "missing_dependency"], "", env=env)
         assert not missing_result["ok"]
