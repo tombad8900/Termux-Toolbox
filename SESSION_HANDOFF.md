@@ -202,3 +202,8 @@
 - File path adapter recognizes `sys.argv`, `from sys import argv`, and `argparse`; it keeps stdin content flowing for scripts that use `input()` as well.
 - Regression script now includes the exact unwrapped input()/print() acceptance script, old run(raw, options), one-argument run() without TOOL_ID, 100k-line file-envelope input, temporary path cleanup, and a missing-module test.
 - Recomputed all six SHA-256 values in the v5 manifest; all match current asset file contents. No Python test, Gradle build, or device test has yet been executed after these edits.
+
+
+### Legacy path-aware run adapter
+- The runner statically detects path APIs in legacy `run()` tools (`os.path.exists/isfile/isdir/getsize/stat`, pathlib path methods, or `open(raw/path/text/...)`). With uploads, it supplies the temporary file path as `raw`; multiple files are processed one by one and their outputs are grouped. Text-oriented legacy tools still receive combined text.
+- Added tests for single and multiple uploaded files through a legacy path-aware `run(raw, options)` and verifies all temporary file paths disappear after each execution.
