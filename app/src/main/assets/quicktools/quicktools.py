@@ -253,6 +253,29 @@ def adapt_script_source(source, input_text):
         start = line_offsets[start_line] + start_col
         end = line_offsets[end_line] + end_col
         replacements.append((start, end, repr(external_url)))
+    if not replacements:
+        network_calls = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not node.args:
+                continue
+            function_name = dotted_name(node.func).lower()
+            if not any(function_name.endswith(name) for name in (
+                ".get", ".post", ".head", ".request", ".urlopen", ".urlretrieve",
+                ".goto", ".open"
+            )):
+                continue
+            first = node.args[0]
+            if isinstance(first, ast.Constant) and isinstance(first.value, str) and re.match(r"^https?://", first.value, re.I):
+                network_calls.append(first)
+        if len(network_calls) == 1:
+            value = network_calls[0]
+            start_line, end_line = value.lineno - 1, value.end_lineno - 1
+            lines = source.splitlines()
+            start_col = len(lines[start_line].encode("utf-8")[:value.col_offset].decode("utf-8", "ignore"))
+            end_col = len(lines[end_line].encode("utf-8")[:value.end_col_offset].decode("utf-8", "ignore"))
+            replacements.append((line_offsets[start_line] + start_col,
+                                 line_offsets[end_line] + end_col, repr(external_url)))
+
     adapted = source
     for start, end, replacement in sorted(replacements, reverse=True):
         adapted = adapted[:start] + replacement + adapted[end:]
@@ -260,7 +283,7 @@ def adapt_script_source(source, input_text):
     argv = []
     if not replacements:
         for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or dotted_name(node.func) != "parser.add_argument":
+            if not isinstance(node, ast.Call) or not dotted_name(node.func).endswith("add_argument"):
                 continue
             if not node.args or not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
                 continue
@@ -271,10 +294,11 @@ def adapt_script_source(source, input_text):
                 break
     if not replacements and not argv:
         reads_argv_one = any(
-            isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute)
-            and isinstance(node.value.value, ast.Name) and node.value.value.id == "sys"
-            and node.value.attr == "argv" and isinstance(node.slice, ast.Constant)
-            and node.slice.value == 1
+            isinstance(node, ast.Subscript) and (
+                (isinstance(node.value, ast.Attribute) and isinstance(node.value.value, ast.Name)
+                 and node.value.value.id == "sys" and node.value.attr == "argv")
+                or (isinstance(node.value, ast.Name) and node.value.id == "argv")
+            ) and isinstance(node.slice, ast.Constant) and node.slice.value == 1
             for node in ast.walk(tree)
         )
         if reads_argv_one:
