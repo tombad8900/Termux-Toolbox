@@ -103,6 +103,18 @@ def validate_source(code):
         raise ValueError("حجم كود الأداة يتجاوز 256 كيلوبايت")
     ast.parse(code, filename="<tool>", mode="exec")
 
+def infer_declared_settings(code):
+    tree = ast.parse(code, filename="<tool>", mode="exec")
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "TOOL_SETTINGS" for t in node.targets):
+            try:
+                value = ast.literal_eval(node.value)
+                if isinstance(value, list):
+                    return validate_settings(json.dumps(value, ensure_ascii=False))
+            except Exception:
+                break
+    return []
+
 def validate_settings(raw):
     try: items = json.loads(raw or "[]")
     except Exception as exc: raise ValueError("تعريف الإعدادات ليس JSON صالحًا") from exc
@@ -169,7 +181,7 @@ def main():
                 inferred[key] = args[index]
         previous = read_metadata(tool_id, path.read_text(encoding="utf-8") if path.exists() else "")
         inferred["created_at"] = previous.get("created_at", int(time.time()))
-        inferred["settings"] = previous.get("settings", [])
+        inferred["settings"] = previous.get("settings") or infer_declared_settings(code)
         save_source(tool_id, code, inferred)
         print(json.dumps({"ok": True, "message": "تم حفظ الإضافة كما هي بعد فحص صياغة Python", "tool": inferred}, ensure_ascii=False))
 
