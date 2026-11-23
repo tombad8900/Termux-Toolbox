@@ -43,6 +43,7 @@ def main():
     assert "content read" not in activity_source and "content write" not in activity_source
     assert "QuickToolsBundleProvider" not in manifest_source
     assert "INSTALL_VERSION = 5" in activity_source
+    assert 'getInt("installed_version", 0)' in activity_source
     assert "ACTION_OPEN_DOCUMENT" in activity_source
     assert "copyResult(lastOutput" in activity_source
     assert "setOnLongClickListener" in activity_source
@@ -157,7 +158,9 @@ print(Counter(w.casefold() for w in words).most_common(10))
         # File-oriented ordinary scripts receive temporary paths in argv; the temp file is removed afterwards.
         file_script = """import sys
 from pathlib import Path
-print(Path(sys.argv[1]).read_text(encoding="utf-8"))
+source = Path(sys.argv[1])
+print(source)
+print(source.read_text(encoding="utf-8"))
 """
         assert manage("save", "path_reader", file_script).returncode == 0
         file_payload = json.dumps({
@@ -167,6 +170,9 @@ print(Path(sys.argv[1]).read_text(encoding="utf-8"))
         }, ensure_ascii=False)
         file_result = run(["--tool", "path_reader"], file_payload, env=env)
         assert file_result["ok"] and "ملف تجريبي" in file_result["output"]
+        temporary_path = Path(file_result["output"].splitlines()[0])
+        assert not temporary_path.exists()
+        assert (Path(user_dir) / "raw_counter.json").is_file()
         assert path.exists()
         revised = valid_plugin.replace("Manual Sample", "Manual Sample V2")
         replaced = manage("save", "manual_sample", revised)
@@ -204,6 +210,9 @@ print(Path(sys.argv[1]).read_text(encoding="utf-8"))
     print("QUICKTOOLS_M3U_VALIDATION_OK")
     print("QUICKTOOLS_IPTV_CREDENTIAL_MASKING_OK")
     print("QUICKTOOLS_LINK_CHECKER_INPUT_VALIDATION_OK")
+    print("QUICKTOOLS_RAW_SCRIPT_ADAPTER_OK")
+    print("QUICKTOOLS_RUN_FUNCTION_WITHOUT_TEMPLATE_OK")
+    print("QUICKTOOLS_FILE_ARGUMENT_AND_TEMP_CLEANUP_OK")
 
 if __name__ == "__main__":
     main()
