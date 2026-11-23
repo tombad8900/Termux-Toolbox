@@ -708,3 +708,8 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 ### دعم المسارات للإضافات القديمة — 2026-11-23
 - إضافة AST heuristic لتحديد إضافات run القديمة التي تفحص المسارات (os.path.exists/isfile/isdir/getsize، pathlib Path methods، وopen على وسيط إدخال معروف). عند رفع ملف تمرر النسخة المؤقتة كـ raw؛ وعند رفع عدة ملفات تُشغّل الإضافة مرة لكل ملف مع تجميع النتائج وعناوينها. أدوات النصوص تظل تستلم النص المجمع.
 - أضيف regression test لإضافة legacy path-aware بدون قالب، مع ملف واحد وملفين، والتحقق من اختفاء المسارات المؤقتة بعد رجوع التنفيذ.
+
+
+### 2026-11-23 — Quick Tools per-plugin settings (implementation in progress)
+- Started bundle v6: plugin settings schemas, dynamic setting discovery, per-plugin settings persistence and stdin transport; no global checker settings are passed through command arguments.
+- Built-ins declare their own schemas; user plugins can define schemas in sidecar metadata through the plugin metadata editor. Python regression and Android build still pending.
