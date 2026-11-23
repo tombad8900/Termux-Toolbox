@@ -323,6 +323,9 @@ def execute_tool(tool, args, raw_bytes):
             combined = (combined + "\n" + joined).strip() if combined.strip() else joined
 
         path = (ROOT if tool["source"] == "builtin" else USER_PLUGINS) / tool["filename"]
+        deps_dir = ROOT.parent.parent / "deps" / tool["id"]
+        if deps_dir.is_dir():
+            sys.path.insert(0, str(deps_dir))
         tree = parse_tree(path)
         if tree is None:
             raise ValueError("تعذر قراءة صياغة كود الأداة")
@@ -404,7 +407,8 @@ def execute_tool(tool, args, raw_bytes):
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=600, cwd=str(Path.home()),
                 env=dict(os.environ, TERMUX_TOOLBOX_SETTINGS=json.dumps(settings, ensure_ascii=False),
-                         QUICKTOOLS_INPUT_URL=extract_external_url(combined) or "")
+                         QUICKTOOLS_INPUT_URL=extract_external_url(combined) or "",
+                         PYTHONPATH=str(deps_dir) + os.pathsep + os.environ.get("PYTHONPATH", ""))
             )
             stdout = child.stdout.decode("utf-8", "replace")
             stderr = child.stderr.decode("utf-8", "replace")
