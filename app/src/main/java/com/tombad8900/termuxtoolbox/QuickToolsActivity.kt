@@ -472,7 +472,7 @@ class QuickToolsActivity : Activity() {
             EditText(this).apply { hint = "الوصف"; setText(tool.description); minLines = 2 },
             EditText(this).apply { hint = "الأيقونة"; setText(tool.icon) },
             EditText(this).apply { hint = "التصنيف"; setText(tool.category) },
-            EditText(this).apply { hint = "تعريف إعدادات الإضافة بصيغة JSON (اختياري)"; setText(tool.settings.toString(2)); minLines = 5; textSize = 11f; typeface = Typeface.MONOSPACE }
+            EditText(this).apply { hint = "مثال: [{\"key\":\"limit\",\"label\":\"الحد الأقصى\",\"type\":\"number\",\"default\":50,\"min\":1,\"max\":500}]"; setText(tool.settings.toString(2)); minLines = 6; textSize = 11f; typeface = Typeface.MONOSPACE }
         )
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
