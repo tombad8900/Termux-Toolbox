@@ -8,6 +8,12 @@ from urllib.parse import urlsplit, urlunsplit
 TOOL_ID = "iptv_checker"
 TOOL_NAME = "فاحص IPTV"
 TOOL_DESCRIPTION = "فحص روابط قائمة IPTV مع إخفاء بيانات الدخول"
+TOOL_SETTINGS = [
+ {"key":"mode","label":"وضع الفحص","type":"choice","options":["عينة سريعة","فحص كامل"],"values":["sample","full"],"default":"sample"},
+ {"key":"sample_size","label":"عدد القنوات في العينة","type":"number","default":50,"min":1,"max":500},
+ {"key":"threads","label":"الاتصالات المتزامنة","type":"number","default":20,"min":1,"max":20},
+ {"key":"timeout","label":"مهلة الاتصال بالثواني","type":"number","default":8,"min":1,"max":60}
+]
 
 def parse_m3u(text):
     items, title = [], ""
@@ -53,10 +59,11 @@ def run(raw, options):
     if not entries:
         raise ValueError("لم أجد روابط قنوات في قائمة M3U")
     total = len(entries)
-    selected = entries if options.get("mode") == "full" else entries[:max(1, min(int(options.get("sample_size", 50)), 500))]
+    settings = options.get("settings", {})
+    selected = entries if settings.get("mode", "sample") == "full" else entries[:max(1, min(int(settings.get("sample_size", 50)), 500))]
     results = [None] * len(selected)
-    workers = max(1, min(int(options.get("threads", 20)), 20))
-    timeout = max(1, min(int(options.get("timeout", 8)), 60))
+    workers = max(1, min(int(settings.get("threads", 20)), 20))
+    timeout = max(1, min(int(settings.get("timeout", 8)), 60))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         jobs = {pool.submit(check, url, timeout): index for index, (_, url) in enumerate(selected)}
         for future in as_completed(jobs):
