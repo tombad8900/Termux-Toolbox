@@ -148,6 +148,18 @@ print(Counter(w.casefold() for w in words).most_common(10))
         assert raw_result["ok"] and "عدد الكلمات: 4" in raw_result["output"]
         assert "('one', 2)" in raw_result["output"]
 
+        file_large_text = "\\n".join(f"file-item-{index % 100}" for index in range(100_000))
+        file_large_payload = json.dumps({
+            "__quicktools_payload__": 1,
+            "text": "",
+            "files": [{
+                "name": "large-list.txt",
+                "data": __import__("base64").b64encode(file_large_text.encode("utf-8")).decode("ascii")
+            }]
+        }, ensure_ascii=False)
+        file_large_result = run(["--tool", "list_cleaner"], file_large_payload, env=env)
+        assert file_large_result["ok"] and len(file_large_result["output"].splitlines()) == 100
+
         missing_script = """import quicktools_missing_dependency_for_test_12345
 """
         assert manage("save", "missing_dependency", missing_script).returncode == 0
@@ -219,6 +231,7 @@ print(source.read_text(encoding="utf-8"))
     print("QUICKTOOLS_IPTV_CREDENTIAL_MASKING_OK")
     print("QUICKTOOLS_LINK_CHECKER_INPUT_VALIDATION_OK")
     print("QUICKTOOLS_RAW_SCRIPT_ADAPTER_OK")
+    print("QUICKTOOLS_FILE_100K_INPUT_OK")
     print("QUICKTOOLS_RUN_FUNCTION_WITHOUT_TEMPLATE_OK")
     print("QUICKTOOLS_FILE_ARGUMENT_AND_TEMP_CLEANUP_OK")
     print("QUICKTOOLS_MISSING_MODULE_DETECTION_OK")
