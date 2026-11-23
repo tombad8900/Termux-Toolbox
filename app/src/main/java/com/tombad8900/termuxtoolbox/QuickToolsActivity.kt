@@ -27,6 +27,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 class QuickToolsActivity : Activity() {
@@ -365,7 +366,7 @@ class QuickToolsActivity : Activity() {
         icon: String, category: String, done: () -> Unit
     ) {
         if (code.isBlank()) { status.text = "كود الإضافة فارغ."; return }
-        val id = existing?.id ?: ("manual_" + System.currentTimeMillis().toString())
+        val id = existing?.id ?: ("manual_" + UUID.randomUUID().toString().replace("-", ""))
         val safeIcon = icon.ifBlank { "🧩" }.take(8)
         sendCodeToManager(
             "save", id, code,
