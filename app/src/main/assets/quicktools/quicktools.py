@@ -288,7 +288,7 @@ def adapt_script_source(source, input_text):
     argv = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not dotted_name(node.func).endswith("add_argument"):
-                continue
+            continue
         if not node.args or not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
             continue
         argument = node.args[0].value
