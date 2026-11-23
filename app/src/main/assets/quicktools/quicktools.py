@@ -206,13 +206,101 @@ def expects_path_input(tree):
             return True
     return False
 
-def load_legacy(path):
+def extract_external_url(text):
+    match = re.search(r"https?://[^\s<>\"']+", text or "", re.IGNORECASE)
+    if not match:
+        return None
+    return match.group(0).rstrip(".,;:!?)]}")
+
+def adapt_script_source(source, input_text):
+    """Adapt common standalone scripts without changing the saved plugin file."""
+    external_url = extract_external_url(input_text)
+    if not external_url:
+        return source, [], ""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return source, [], ""
+    url_name = re.compile(r"(^|_)(url|uri|link|page|watch|video|stream|source|target)(_|$)", re.I)
+    replacements = []
+    line_offsets = [0]
+    for line in source.splitlines(keepends=True):
+        line_offsets.append(line_offsets[-1] + len(line))
+    for node in ast.walk(tree):
+        targets = []
+        value = None
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign):
+            targets, value = [node.target], node.value
+        if not isinstance(value, ast.Constant) or not isinstance(value.value, str):
+            continue
+        if not re.match(r"^https?://", value.value, re.I):
+            continue
+        names = []
+        for target in targets:
+            if isinstance(target, ast.Name):
+                names.append(target.id)
+        if not any(url_name.search(name) for name in names):
+            continue
+        start_line = value.lineno - 1
+        end_line = value.end_lineno - 1
+        start_col = len(source.splitlines()[start_line].encode("utf-8")[:value.col_offset].decode("utf-8", "ignore"))
+        end_col = len(source.splitlines()[end_line].encode("utf-8")[:value.end_col_offset].decode("utf-8", "ignore"))
+        start = line_offsets[start_line] + start_col
+        end = line_offsets[end_line] + end_col
+        replacements.append((start, end, repr(external_url)))
+    adapted = source
+    for start, end, replacement in sorted(replacements, reverse=True):
+        adapted = adapted[:start] + replacement + adapted[end:]
+
+    argv = []
+    if not replacements:
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or dotted_name(node.func) != "parser.add_argument":
+                continue
+            if not node.args or not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
+                continue
+            argument = node.args[0].value
+            normalized = argument.lstrip("-").replace("-", "_")
+            if url_name.search(normalized):
+                argv = [argument, external_url] if argument.startswith("-") else [external_url]
+                break
+    if not replacements and not argv:
+        reads_argv_one = any(
+            isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute)
+            and isinstance(node.value.value, ast.Name) and node.value.value.id == "sys"
+            and node.value.attr == "argv" and isinstance(node.slice, ast.Constant)
+            and node.slice.value == 1
+            for node in ast.walk(tree)
+        )
+        if reads_argv_one:
+            argv = [external_url]
+    details = []
+    if replacements:
+        details.append("تم استبدال رابط ثابت في نسخة التشغيل")
+    if argv:
+        details.append("تم تمرير الرابط كوسيط تشغيل")
+    return adapted, argv, "؛ ".join(details)
+
+def load_legacy(path, source_override=None):
     name = "quicktool_user_" + path.stem
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ValueError("تعذر تحميل الإضافة القديمة")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    if source_override is None:
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            raise ValueError("تعذر تحميل الإضافة القديمة")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    else:
+        import types
+        module = types.ModuleType(name)
+        module.__file__ = str(path)
+        sys.path.insert(0, str(path.parent))
+        try:
+            exec(compile(source_override, str(path), "exec"), module.__dict__)
+        finally:
+            try: sys.path.remove(str(path.parent))
+            except ValueError: pass
     if not callable(getattr(module, "run", None)):
         raise ValueError("دالة تشغيل الإضافة القديمة غير موجودة")
     return module
@@ -238,8 +326,10 @@ def execute_tool(tool, args, raw_bytes):
         tree = parse_tree(path)
         if tree is None:
             raise ValueError("تعذر قراءة صياغة كود الأداة")
+        original_source = path.read_text(encoding="utf-8")
+        adapted_source, adapted_argv, adaptation_note = adapt_script_source(original_source, combined)
         if tool["legacy"]:
-            module = load_legacy(path)
+            module = load_legacy(path, adapted_source)
             options = {"settings": settings, "input_files": temp_paths,
                        "input_file_names": [name for name, _ in files]}
             path_mode = bool(files) and expects_path_input(tree)
@@ -291,17 +381,30 @@ def execute_tool(tool, args, raw_bytes):
                 output = (output + "\n" + errors).strip()
             summary = "\n".join(part for part in per_file_summaries if part)
             ok = all(per_file_ok)
-            return {"ok": ok, "summary": summary or "اكتمل تشغيل الإضافة", "output": output,
-                    "elapsed_ms": int((time.monotonic() - started) * 1000)}
+            response = {"ok": ok, "summary": summary or "اكتمل تشغيل الإضافة", "output": output,
+                        "elapsed_ms": int((time.monotonic() - started) * 1000)}
+            if adaptation_note:
+                response["adaptation"] = adaptation_note
+            return response
 
         argv_files = temp_paths if files and uses_argument_files(tree) else []
         try:
+            wrapper = (
+                "import sys; from pathlib import Path; "
+                "source = " + repr(adapted_source) + "; "
+                "original = " + repr(str(path)) + "; "
+                "sys.path.insert(0, str(Path(original).parent)); "
+                "sys.argv = [original] + sys.argv[1:]; "
+                "ns = {'__name__': '__main__', '__file__': original}; "
+                "exec(compile(source, original, 'exec'), ns)"
+            )
             child = subprocess.run(
-                [sys.executable, str(path), *argv_files],
+                [sys.executable, "-c", wrapper, *argv_files, *adapted_argv],
                 input=combined.encode("utf-8"),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=600, cwd=str(Path.home()),
-                env=dict(os.environ, TERMUX_TOOLBOX_SETTINGS=json.dumps(settings, ensure_ascii=False))
+                env=dict(os.environ, TERMUX_TOOLBOX_SETTINGS=json.dumps(settings, ensure_ascii=False),
+                         QUICKTOOLS_INPUT_URL=extract_external_url(combined) or "")
             )
             stdout = child.stdout.decode("utf-8", "replace")
             stderr = child.stderr.decode("utf-8", "replace")
@@ -315,6 +418,8 @@ def execute_tool(tool, args, raw_bytes):
             if missing:
                 response["missing_module"] = missing
                 response["summary"] = "مكتبة Python غير مثبتة: " + missing
+            if adaptation_note:
+                response["adaptation"] = adaptation_note
             return response
         except subprocess.TimeoutExpired:
             return {"ok": False, "summary": "انتهت مهلة تشغيل السكربت", "output": "",
