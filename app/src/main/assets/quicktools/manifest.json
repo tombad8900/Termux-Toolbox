@@ -6,7 +6,6 @@
     "link_checker.py": "8e9133d6557226fe8c8d4c5b5d350ea9c0db5ea9e8dba3ad4993763f523108d0",
     "format_converter.py": "14215486338c6f69ed690d51cc097200ce9f9cb9f75da3a9f0d5fae434c344fd",
     "list_cleaner.py": "9b9ddea30ad0e8b04305f5692038faead88af7437fc904224eaf0f6cc15fd3aa",
-    "tool_manager.py": "ca733cbab5c5f96efae1de4e7931b120fd0e7b3caeec69e39bcf83238a5a9ef3",
-    "tool_manager": "1713a86597a5fab7d91367163e35b6b6266ec8fee4b540799be4ffe1f73b1bea"
+    "tool_manager.py": "1713a86597a5fab7d91367163e35b6b6266ec8fee4b540799be4ffe1f73b1bea"
   }
 }
