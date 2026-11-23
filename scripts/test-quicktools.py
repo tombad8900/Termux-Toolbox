@@ -21,6 +21,10 @@ def run(args, text="", env=None):
     )
     return json.loads(result.stdout)
 
+def run_with_settings(tool, text, settings, env=None):
+    payload = json.dumps({"__quicktools_payload__": 1, "text": text, "files": [], "settings": settings}, ensure_ascii=False)
+    return run(["--tool", tool], payload, env=env)
+
 def load_plugin(filename):
     spec = importlib.util.spec_from_file_location("test_" + filename[:-3], ASSETS / filename)
     module = importlib.util.module_from_spec(spec)
@@ -76,7 +80,7 @@ def main():
         '#KODIPROP:inputstream.adaptive.manifest_type=hls\n'
         'https://example.test/live/one\n'
     )
-    converted = run(["--tool", "format_converter", "--target", "json"], m3u)
+    converted = run_with_settings("format_converter", m3u, {"target": "json"})
     parsed = json.loads(converted["output"])
     records = parsed["channels"]
     assert records[0]["name"] == "قناة عربية"
@@ -87,26 +91,26 @@ def main():
         "#EXTVLCOPT:http-user-agent=Example",
         "#KODIPROP:inputstream.adaptive.manifest_type=hls",
     ]
-    restored = run(["--tool", "format_converter", "--target", "m3u"], converted["output"])
+    restored = run_with_settings("format_converter", converted["output"], {"target": "m3u"})
     for preserved in ('#EXTM3U url-tvg=', '#EXTVLCOPT:', '#EXTINF:-1 tvg-id="ar1"',
                       'group-title="Egypt",قناة عربية', '#KODIPROP:', 'https://example.test/live/one'):
         assert preserved in restored["output"], preserved
 
-    csv_output = run(["--tool", "format_converter", "--target", "csv"], converted["output"])
-    csv_to_m3u = run(["--tool", "format_converter", "--target", "m3u"], csv_output["output"])
+    csv_output = run_with_settings("format_converter", converted["output"], {"target": "csv"})
+    csv_to_m3u = run_with_settings("format_converter", csv_output["output"], {"target": "m3u"})
     assert 'group-title="Egypt"' in csv_to_m3u["output"]
     assert "قناة عربية" in csv_to_m3u["output"]
 
     json_channels = json.dumps([{"name": "قناة اختبار", "url": "https://example.test/a",
                                  "group": "News", "tvg-id": "news1"}], ensure_ascii=False)
-    json_to_m3u = run(["--tool", "format_converter", "--target", "m3u"], json_channels)
+    json_to_m3u = run_with_settings("format_converter", json_channels, {"target": "m3u"})
     assert 'group-title="News"' in json_to_m3u["output"] and 'tvg-id="news1"' in json_to_m3u["output"]
 
-    invalid_m3u = run(["--tool", "format_converter", "--target", "m3u"], '[{"name":"missing url"}]')
+    invalid_m3u = run_with_settings("format_converter", '[{"name":"missing url"}]', {"target": "m3u"})
     assert not invalid_m3u["ok"] and "لا تحتوي رابطًا" in invalid_m3u["summary"]
     injection_input = json.dumps([{"name": "safe\n#EXTINF:-1,Injected",
                                     "url": "https://example.test/a"}], ensure_ascii=False)
-    injection = run(["--tool", "format_converter", "--target", "m3u"], injection_input)
+    injection = run_with_settings("format_converter", injection_input, {"target": "m3u"})
     assert sum(line.startswith("#EXTINF:") for line in injection["output"].splitlines()) == 1
 
     iptv = load_plugin("iptv_checker.py")
