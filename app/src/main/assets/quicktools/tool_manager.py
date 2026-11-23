@@ -103,6 +103,21 @@ def validate_source(code):
         raise ValueError("حجم كود الأداة يتجاوز 256 كيلوبايت")
     ast.parse(code, filename="<tool>", mode="exec")
 
+def validate_settings(raw):
+    try: items = json.loads(raw or "[]")
+    except Exception as exc: raise ValueError("تعريف الإعدادات ليس JSON صالحًا") from exc
+    if not isinstance(items, list) or len(items) > 30: raise ValueError("الإعدادات يجب أن تكون قائمة لا تتجاوز 30 حقلًا")
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict): raise ValueError("تعريف إعداد غير صالح")
+        key, label, kind = item.get("key"), item.get("label"), item.get("type", "text")
+        if not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", key) or key in seen: raise ValueError("مفتاح إعداد غير صالح أو مكرر")
+        if not isinstance(label, str) or not label.strip() or len(label) > 80: raise ValueError("اسم الإعداد مطلوب")
+        if kind not in ("text", "number", "boolean", "choice"): raise ValueError("نوع إعداد غير مدعوم")
+        if kind == "choice" and (not isinstance(item.get("options"), list) or not item["options"] or len(item["options"]) > 30): raise ValueError("إعداد القائمة يحتاج خيارات")
+        seen.add(key)
+    return items
+
 def save_source(tool_id, code, metadata):
     if not ID_RE.fullmatch(tool_id):
         raise ValueError("معرّف الأداة غير صالح")
@@ -154,6 +169,7 @@ def main():
                 inferred[key] = args[index]
         previous = read_metadata(tool_id, path.read_text(encoding="utf-8") if path.exists() else "")
         inferred["created_at"] = previous.get("created_at", int(time.time()))
+        inferred["settings"] = previous.get("settings", [])
         save_source(tool_id, code, inferred)
         print(json.dumps({"ok": True, "message": "تم حفظ الإضافة كما هي بعد فحص صياغة Python", "tool": inferred}, ensure_ascii=False))
 
@@ -169,6 +185,7 @@ def main():
         current.update({"name": args[0][:80], "description": args[1][:300],
                         "icon": args[2][:8], "category": args[3][:40],
                         "updated_at": int(time.time())})
+        if len(args) > 4: current["settings"] = validate_settings(args[4])
         backup(metadata_path(tool_id), tool_id)
         write_json_atomic(metadata_path(tool_id), current)
         print(json.dumps({"ok": True, "message": "تم تحديث بيانات الإضافة"}, ensure_ascii=False))
