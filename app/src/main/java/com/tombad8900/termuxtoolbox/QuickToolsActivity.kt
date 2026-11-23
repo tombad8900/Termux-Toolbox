@@ -678,6 +678,7 @@ class QuickToolsActivity : Activity() {
         copyAllButton.isEnabled = false
         copySummaryButton.isEnabled = false
         runButton.isEnabled = false
+        input.isEnabled = false
         progress.visibility = View.VISIBLE
         status.text = if (fileSnapshot.isEmpty()) "جارٍ تجهيز المدخلات..." else "جارٍ قراءة الملفات..."
         output.text = "جارٍ المعالجة..."
@@ -929,6 +930,7 @@ class QuickToolsActivity : Activity() {
                     }
                     if (!busy.compareAndSet(false, true)) return@setPositiveButton
                     runButton.isEnabled = false
+                    input.isEnabled = false
                     progress.visibility = View.VISIBLE
                     status.text = "جارٍ تثبيت " + packageName + "..."
                     executeWithInput(
@@ -957,6 +959,7 @@ class QuickToolsActivity : Activity() {
     private fun finishRun() {
         busy.set(false)
         progress.visibility = View.GONE
+        if (::input.isInitialized) input.isEnabled = true
         runButton.isEnabled = activeTool?.filename?.endsWith(".disabled") == false
     }
 
