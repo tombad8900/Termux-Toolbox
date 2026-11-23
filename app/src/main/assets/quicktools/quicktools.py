@@ -423,17 +423,20 @@ def execute_tool(tool, args, raw_bytes):
 
         argv_files = temp_paths if files and uses_argument_files(tree) else []
         try:
+            wrapper_path = Path(temp_dir) / "quicktools-adapted-entry.py"
             wrapper = (
                 "import sys; from pathlib import Path; "
                 "source = " + repr(adapted_source) + "; "
                 "original = " + repr(str(path)) + "; "
+                "injected_args = " + repr(adapted_argv + argv_files) + "; "
                 "sys.path.insert(0, str(Path(original).parent)); "
-                "sys.argv = [original] + sys.argv[1:]; "
+                "sys.argv = [original] + injected_args; "
                 "ns = {'__name__': '__main__', '__file__': original}; "
                 "exec(compile(source, original, 'exec'), ns)"
             )
+            wrapper_path.write_text(wrapper, encoding="utf-8")
             child = subprocess.run(
-                [sys.executable, "-c", wrapper, *adapted_argv, *argv_files],
+                [sys.executable, str(wrapper_path)],
                 input=combined.encode("utf-8"),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=600, cwd=str(Path.home()),
