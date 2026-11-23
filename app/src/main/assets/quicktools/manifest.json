@@ -1,7 +1,7 @@
 {
   "version": 5,
   "files": {
-    "quicktools.py": "8591709c339b2a6e71ae54d47db39fa2aa11d76004f69df94598638e6a659278",
+    "quicktools.py": "e1c43fc703bbe131df847d5f9a22815fb93cd379d6f659a7f03c20d40b389ea7",
     "iptv_checker.py": "dd95985a92d3496747de29aacd57a465432443b86a1e013eba38449c30c01418",
     "link_checker.py": "4167842adf291e57593d26738bc33fd680544628a683ab44517b42015fe1e413",
     "format_converter.py": "5caf78d419e0dbbef10ab6ec9112d8798324ac531420b8ea8f5110661497ac44",
