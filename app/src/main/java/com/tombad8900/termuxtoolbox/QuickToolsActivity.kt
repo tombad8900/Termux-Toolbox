@@ -878,7 +878,10 @@ class QuickToolsActivity : Activity() {
             val success = result.optBoolean("ok", false)
             if (!success) status.text = "لم تكتمل الأداة: " + lastSummary
             val adaptation = result.optString("adaptation").trim()
-            if (success && adaptation.isNotEmpty()) status.text = lastSummary + "\n" + adaptation
+            if (adaptation.isNotEmpty()) {
+                val baseStatus = if (success) lastSummary else "لم تكتمل الأداة: " + lastSummary
+                status.text = baseStatus + "\n" + adaptation
+            }
             val missingModule = result.optString("missing_module").trim()
             if (missingModule.isNotEmpty()) offerMissingModule(missingModule)
             return success
