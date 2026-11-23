@@ -309,9 +309,22 @@ def adapt_script_source(source, input_text):
             argv = [external_url]
     details = []
     if replacements:
-        details.append("تم استبدال رابط ثابت في نسخة التشغيل")
+        details.append("تم استبدال رابط ثابت في نسخة التشغيل المؤقتة")
     if argv:
         details.append("تم تمرير الرابط كوسيط تشغيل")
+    reads_input = any(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "input"
+        for node in ast.walk(tree)
+    )
+    reads_stdin = any(
+        isinstance(node, ast.Attribute) and node.attr == "stdin" and
+        isinstance(node.value, ast.Name) and node.value.id == "sys"
+        for node in ast.walk(tree)
+    )
+    if reads_input or reads_stdin:
+        details.append("تم تمرير الرابط إلى stdin/input()")
+    elif not replacements and not argv:
+        details.append("تم توفير الرابط عبر stdin وQUICKTOOLS_INPUT_URL؛ لم يُكتشف موضع إدخال صريح داخل الكود")
     return adapted, argv, "؛ ".join(details)
 
 def load_legacy(path, source_override=None):
