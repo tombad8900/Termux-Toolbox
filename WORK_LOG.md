@@ -713,3 +713,12 @@ D  app/build/outputs/logs/manifest-merger-debug-report.txt
 ### 2026-11-23 — Quick Tools per-plugin settings (implementation in progress)
 - Started bundle v6: plugin settings schemas, dynamic setting discovery, per-plugin settings persistence and stdin transport; no global checker settings are passed through command arguments.
 - Built-ins declare their own schemas; user plugins can define schemas in sidecar metadata through the plugin metadata editor. Python regression and Android build still pending.
+
+
+## 2026-11-23 — Python adaptation engine v7 (source implementation; validation pending)
+- أضيف تحليل AST لتكييف نسخة التشغيل دون المساس بملف الإضافة الأصلي: استبدال روابط ثابتة داخل متغيرات URL/Link/Page/Watch/Video/Stream/Source/Target المعروفة، وتمرير الرابط إلى خيارات/وسائط argparse المعروفة أو sys.argv[1].
+- أضيف دعم استبدال رابط وحيد داخل استدعاء تنقل/شبكة شائع مثل get/post/request/urlopen/goto/open عندما يكون الرابط الخارجي واضحًا. تُستثنى متغيرات base/api/endpoint/host/origin/referer لتقليل الاستبدال الخاطئ.
+- يستمر تمرير الرابط إلى stdin ليعمل مع input()، ويُتاح عبر QUICKTOOLS_INPUT_URL للسكربتات التي تقرأ متغيرات البيئة.
+- تثبيت المكتبات الناقصة أصبح بموافقة المستخدم داخل مجلد خاص بكل إضافة عبر pip --target، مع خريطة أسماء شائعة بين import وPyPI، والاحتفاظ بمدخلات التشغيل وإعادة المحاولة تلقائيًا بعد نجاح التثبيت.
+- أضيفت اختبارات مصدر وتكامل غير متصلة بالشبكة لروابط المتغيرات الثابتة، argparse، استدعاء get، وعدم استبدال base_url، إضافة إلى فحص مسار الاعتماديات المنفصل. تمت مزامنة manifest/Installer/Activity إلى الإصدار 7.
+- **غير متحقق بعد:** لم تُشغّل اختبارات Python على Termux ولم يُبنَ APK v7 ولم تُختبر عمليات تثبيت المكتبات أو تكييف الأكواد الفعلية على الهاتف. لا تعتبر الميزة مكتملة قبل نتائج Termux.
