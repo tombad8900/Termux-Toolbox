@@ -319,6 +319,8 @@ class QuickToolsActivity : Activity() {
             textSize = 12f
             typeface = Typeface.MONOSPACE
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -711,11 +713,11 @@ class QuickToolsActivity : Activity() {
                     }
                 }
             } catch (error: Exception) {
-                runOnUiThread {
+                if (!isFinishing && !isDestroyed) runOnUiThread {
                     status.text = error.message?.take(250) ?: "تعذر قراءة أحد الملفات."
                     output.text = "لم يتم تشغيل الأداة. تحقق من نوع الملف وترميزه وحجمه."
                     finishRun()
-                }
+                } else busy.set(false)
             }
         }, "quicktools-input-reader").start()
     }
@@ -760,7 +762,7 @@ class QuickToolsActivity : Activity() {
             throw IOException("يبدو أن الملف ثنائي أو غير نصي؛ اختر ملفًا نصيًا مثل TXT أو M3U أو CSV أو JSON.")
         }
         val controls = decoded.count { it < ' ' && it != '\n' && it != '\r' && it != '\t' && it != '\u000c' }
-        if (controls > decoded.length / 100.coerceAtLeast(1)) {
+        if (controls > maxOf(1, decoded.length / 100)) {
             throw IOException("محتوى الملف لا يبدو نصًا قابلًا للقراءة.")
         }
         return decoded
@@ -862,6 +864,7 @@ class QuickToolsActivity : Activity() {
             try {
                 contentResolver.openOutputStream(uri)?.use { it.write(lastOutput.toByteArray(Charsets.UTF_8)) }
                 status.text = "تم حفظ النتيجة."
+                Toast.makeText(this, "تم حفظ الملف", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) { status.text = "تعذر حفظ الملف: " + e.message }
         }
     }
