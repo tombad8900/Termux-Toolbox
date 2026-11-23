@@ -852,21 +852,21 @@ class QuickToolsActivity : Activity() {
                 val packageName = packageField.text.toString().trim()
                 if (!packageName.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,99}"))) {
                     status.text = "اسم حزمة pip غير صالح."
-                    return@setPositiveButton
-                }
-                status.text = "جارٍ تثبيت " + packageName + "..."
-                executeWithInput(
-                    ByteArray(0),
-                    listOf(pythonPath, "-m", "pip", "install", packageName),
-                    "تثبيت مكتبة Python",
-                    300_000L
-                ) { result ->
-                    if (result.transportError == null && result.exitCode == 0) {
-                        status.text = "تم تثبيت " + packageName + ". أعد تشغيل الأداة."
-                        Toast.makeText(this, "تم التثبيت", Toast.LENGTH_SHORT).show()
-                    } else {
-                        status.text = "تعذر تثبيت المكتبة: " +
-                            (result.stderr.ifBlank { result.stdout }.ifBlank { result.transportError ?: "تحقق من اتصال الإنترنت وpip." }).take(240)
+                } else {
+                    status.text = "جارٍ تثبيت " + packageName + "..."
+                    executeWithInput(
+                        ByteArray(0),
+                        listOf(pythonPath, "-m", "pip", "install", packageName),
+                        "تثبيت مكتبة Python",
+                        300_000L
+                    ) { result ->
+                        if (result.transportError == null && result.exitCode == 0) {
+                            status.text = "تم تثبيت " + packageName + ". أعد تشغيل الأداة."
+                            Toast.makeText(this, "تم التثبيت", Toast.LENGTH_SHORT).show()
+                        } else {
+                            status.text = "تعذر تثبيت المكتبة: " +
+                                (result.stderr.ifBlank { result.stdout }.ifBlank { result.transportError ?: "تحقق من اتصال الإنترنت وpip." }).take(240)
+                        }
                     }
                 }
             }
