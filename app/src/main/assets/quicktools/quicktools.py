@@ -429,7 +429,7 @@ def execute_tool(tool, args, raw_bytes):
                 "exec(compile(source, original, 'exec'), ns)"
             )
             child = subprocess.run(
-                [sys.executable, "-c", wrapper, *argv_files, *adapted_argv],
+                [sys.executable, "-c", wrapper, *adapted_argv, *argv_files],
                 input=combined.encode("utf-8"),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=600, cwd=str(Path.home()),
