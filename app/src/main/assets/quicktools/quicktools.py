@@ -137,6 +137,10 @@ def parse_payload(data):
         decoded.append((Path(item["name"]).name[:120] or "input.txt", content))
     return input_text, decoded
 
+def find_missing_module(error_text):
+    match = re.search(r"No module named [\\'\\"]([^\\'\\"]+)[\\'\\"]", error_text or "")
+    return match.group(1) if match else None
+
 def uses_argument_files(tree):
     if tree is None:
         return False
@@ -243,8 +247,13 @@ def execute_tool(tool, args, raw_bytes):
             if stderr:
                 output = (output + ("\n" if output else "") + stderr).strip()
             summary = "اكتمل تشغيل السكربت" if child.returncode == 0 else f"انتهى السكربت برمز خطأ {child.returncode}"
-            return {"ok": child.returncode == 0, "summary": summary, "output": output,
-                    "elapsed_ms": int((time.monotonic() - started) * 1000)}
+            response = {"ok": child.returncode == 0, "summary": summary, "output": output,
+                        "elapsed_ms": int((time.monotonic() - started) * 1000)}
+            missing = find_missing_module(stderr)
+            if missing:
+                response["missing_module"] = missing
+                response["summary"] = "مكتبة Python غير مثبتة: " + missing
+            return response
         except subprocess.TimeoutExpired:
             return {"ok": False, "summary": "انتهت مهلة تشغيل السكربت", "output": "",
                     "elapsed_ms": int((time.monotonic() - started) * 1000)}
@@ -275,8 +284,17 @@ def main():
     except UnicodeDecodeError:
         response = {"ok": False, "summary": "ترميز المدخلات غير مدعوم؛ استخدم ملف UTF-8 أو UTF-16.", "output": ""}
     except Exception as exc:
-        message = str(exc) if isinstance(exc, (ValueError, SyntaxError)) else "تعذر تنفيذ الأداة"
-        response = {"ok": False, "summary": message[:300], "output": ""}
+        missing = exc.name if isinstance(exc, ModuleNotFoundError) else find_missing_module(str(exc))
+        if missing:
+            response = {
+                "ok": False,
+                "summary": "مكتبة Python غير مثبتة: " + str(missing),
+                "output": "تعذر استيراد المكتبة: " + str(missing),
+                "missing_module": str(missing)
+            }
+        else:
+            message = str(exc) if isinstance(exc, (ValueError, SyntaxError)) else "تعذر تنفيذ الأداة"
+            response = {"ok": False, "summary": message[:300], "output": ""}
     print(json.dumps(response, ensure_ascii=False))
     return 0
 
