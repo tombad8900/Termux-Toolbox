@@ -54,6 +54,25 @@ def main():
     assert "setOnLongClickListener" in activity_source
     runner_source = (ASSETS / "quicktools.py").read_text(encoding="utf-8")
     assert "TOOL_ID is not required" in runner_source
+    runner_spec = importlib.util.spec_from_file_location("quicktools_adapter_test", RUNNER)
+    runner_module = importlib.util.module_from_spec(runner_spec)
+    runner_spec.loader.exec_module(runner_module)
+    static_code = 'page_url = "https://old.example/watch"\\nprint(page_url)\\n'
+    adapted_code, adapted_args, adaptation_note = runner_module.adapt_script_source(
+        static_code, "https://new.example/watch/123"
+    )
+    assert "https://new.example/watch/123" in adapted_code
+    assert adapted_args == [] and adaptation_note
+    argparse_code = (
+        "import argparse\\nparser = argparse.ArgumentParser()\\n"
+        "parser.add_argument('--page-url', required=True)\\n"
+        "args = parser.parse_args()\\nprint(args.page_url)\\n"
+    )
+    unchanged, url_args, argparse_note = runner_module.adapt_script_source(
+        argparse_code, "https://new.example/watch/456"
+    )
+    assert unchanged == argparse_code
+    assert url_args == ["--page-url", "https://new.example/watch/456"] and argparse_note
     assert "expects_path_input" in runner_source and "path_mode" in runner_source
     for name, digest in manifest["files"].items():
         assert hashlib.sha256((ASSETS / name).read_bytes()).hexdigest() == digest, name
@@ -159,6 +178,21 @@ print(Counter(w.casefold() for w in words).most_common(10))
         raw_result = run(["--tool", "raw_counter"], "one two one three\n", env=env)
         assert raw_result["ok"] and "عدد الكلمات: 4" in raw_result["output"]
         assert "('one', 2)" in raw_result["output"]
+
+        hardcoded_url_script = 'page_url = "https://old.example/watch"\\nprint(page_url)\\n'
+        assert manage("save", "hardcoded_url", hardcoded_url_script).returncode == 0
+        injected_url = run(["--tool", "hardcoded_url"], "https://new.example/watch/789", env=env)
+        assert injected_url["ok"] and "https://new.example/watch/789" in injected_url["output"]
+        assert "https://old.example/watch" not in injected_url["output"]
+
+        argparse_url_script = (
+            "import argparse\\nparser = argparse.ArgumentParser()\\n"
+            "parser.add_argument('--page-url', required=True)\\n"
+            "args = parser.parse_args()\\nprint(args.page_url)\\n"
+        )
+        assert manage("save", "argparse_url", argparse_url_script).returncode == 0
+        argparse_url = run(["--tool", "argparse_url"], "https://new.example/watch/999", env=env)
+        assert argparse_url["ok"] and "https://new.example/watch/999" in argparse_url["output"]
 
         file_large_text = "\n".join(f"file-item-{index % 100}" for index in range(100_000))
         file_large_payload = json.dumps({
