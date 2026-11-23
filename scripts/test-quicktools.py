@@ -45,6 +45,7 @@ def main():
     assert "INSTALL_VERSION = 5" in activity_source
     assert 'getInt("installed_version", 0)' in activity_source
     assert "ACTION_OPEN_DOCUMENT" in activity_source
+    assert "offerMissingModule" in activity_source and '"-m", "pip", "install"' in activity_source
     assert "copyResult(lastOutput" in activity_source
     assert "setOnLongClickListener" in activity_source
     assert "TOOL_ID is not required" in (ASSETS / "quicktools.py").read_text(encoding="utf-8")
@@ -147,6 +148,12 @@ print(Counter(w.casefold() for w in words).most_common(10))
         assert raw_result["ok"] and "عدد الكلمات: 4" in raw_result["output"]
         assert "('one', 2)" in raw_result["output"]
 
+        missing_script = "import quicktools_missing_dependency_for_test_12345\\n"
+        assert manage("save", "missing_dependency", missing_script).returncode == 0
+        missing_result = run(["--tool", "missing_dependency"], "", env=env)
+        assert not missing_result["ok"]
+        assert missing_result["missing_module"] == "quicktools_missing_dependency_for_test_12345"
+
         # Optional run() functions are adapted even without any TOOL_ID metadata.
         one_arg_script = """def run(text):
     return text.upper()
@@ -213,6 +220,7 @@ print(source.read_text(encoding="utf-8"))
     print("QUICKTOOLS_RAW_SCRIPT_ADAPTER_OK")
     print("QUICKTOOLS_RUN_FUNCTION_WITHOUT_TEMPLATE_OK")
     print("QUICKTOOLS_FILE_ARGUMENT_AND_TEMP_CLEANUP_OK")
+    print("QUICKTOOLS_MISSING_MODULE_DETECTION_OK")
 
 if __name__ == "__main__":
     main()
