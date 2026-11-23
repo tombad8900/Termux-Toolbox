@@ -29,7 +29,7 @@ def load_plugin(filename):
 
 def main():
     manifest = json.loads((ASSETS / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == 5
+    assert manifest["version"] == 6
     assert set(manifest["files"]) == EXPECTED - {"manifest.json"}
     archive_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsBundleArchive.kt").read_text(encoding="utf-8")
     installer_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsInstaller.kt").read_text(encoding="utf-8")
@@ -42,7 +42,7 @@ def main():
     assert '"127.0.0.1"' in socket_source and "MessageDigest.isEqual" in socket_source
     assert "content read" not in activity_source and "content write" not in activity_source
     assert "QuickToolsBundleProvider" not in manifest_source
-    assert "INSTALL_VERSION = 5" in activity_source
+    assert "INSTALL_VERSION = 6" in activity_source
     assert 'getInt("installed_version", 0)' in activity_source
     assert "ACTION_OPEN_DOCUMENT" in activity_source
     assert "offerMissingModule" in activity_source and '"-m", "pip", "install"' in activity_source
@@ -55,6 +55,12 @@ def main():
         assert hashlib.sha256((ASSETS / name).read_bytes()).hexdigest() == digest, name
 
     tools = run(["--list-tools"])
+    builtin_by_id = {item["id"]: item for item in tools}
+    assert len(builtin_by_id["iptv_checker"]["settings"]) == 4
+    assert len(builtin_by_id["link_checker"]["settings"]) == 4
+    assert builtin_by_id["format_converter"]["settings"][0]["key"] == "target"
+    assert builtin_by_id["list_cleaner"]["settings"] == []
+    assert "--mode" not in activity_source and "--sample-size" not in activity_source
     assert {item["id"] for item in tools} == {
         "iptv_checker", "link_checker", "format_converter", "list_cleaner"
     }
@@ -134,7 +140,7 @@ def run(raw, options):
         path = Path(user_dir) / "manual_sample.py"
         assert path.read_text(encoding="utf-8") == valid_plugin
 
-        # Ordinary scripts require no TOOL_ID, TOOL_NAME, or run() wrapper.
+        # Plugin-specific settings are delivered to legacy run(raw, options) without shared defaults.\n        configured = """def run(raw, options):\n    return {\"output\": str(options.get(\"settings\", {}).get(\"limit\")), \"summary\": \"settings\"}\n"""\n        assert manage("save", "configured_tool", configured).returncode == 0\n        configured_meta = json.dumps([{"key":"limit","label":"Maximum items","type":"number","default":7,"min":1,"max":99}])\n        configured_set = subprocess.run([sys.executable, str(manager), "metadata", "configured_tool", "Configured", "", "🧩", "عام", configured_meta], text=True, capture_output=True, env=env)\n        assert configured_set.returncode == 0 and json.loads(configured_set.stdout)["ok"]\n        configured_result = run(["--tool", "configured_tool"], json.dumps({"__quicktools_payload__":1,"text":"","files":[],"settings":{"limit":13}}), env=env)\n        assert configured_result["ok"] and configured_result["output"] == "13"\n\n        # Ordinary scripts require no TOOL_ID, TOOL_NAME, or run() wrapper.
         plain_script = r"""import re
 from collections import Counter
 
