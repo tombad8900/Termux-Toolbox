@@ -76,13 +76,13 @@ def main():
     )
     assert unchanged == argparse_code
     assert url_args == ["--page-url", "https://new.example/watch/456"] and argparse_note
-    direct_code = 'import requests\\nrequests.get("https://old.example/api")\\n'
+    direct_code = 'class Client:\\n    def get(self, url):\\n        print(url)\\nclient = Client()\\nclient.get("https://old.example/api")\\n'
     direct_adapted, direct_args, direct_note = runner_module.adapt_script_source(
         direct_code, "https://new.example/watch/direct"
     )
     assert "https://new.example/watch/direct" in direct_adapted
     assert direct_args == [] and direct_note
-    base_code = 'base_url = "https://api.example/v1"\\n'
+    base_code = 'base_url = "https://api.example/v1"\n'
     base_adapted, _, _ = runner_module.adapt_script_source(base_code, "https://new.example/watch")
     assert base_adapted == base_code
     assert "expects_path_input" in runner_source and "path_mode" in runner_source
@@ -206,10 +206,10 @@ print(Counter(w.casefold() for w in words).most_common(10))
         argparse_url = run(["--tool", "argparse_url"], "https://new.example/watch/999", env=env)
         assert argparse_url["ok"] and "https://new.example/watch/999" in argparse_url["output"]
         
-        direct_url_script = 'import requests\\nrequests.get("https://old.example/api")\\nprint("done")\\n'
+        direct_url_script = 'class Client:\\n    def get(self, url):\\n        print(url)\\nclient = Client()\\nclient.get("https://old.example/api")\\n'
         assert manage("save", "direct_url", direct_url_script).returncode == 0
         direct_url = run(["--tool", "direct_url"], "https://new.example/watch/direct", env=env)
-        assert direct_url["ok"] and "done" in direct_url["output"]
+        assert direct_url["ok"] and "https://new.example/watch/direct" in direct_url["output"]
 
         file_large_text = "\n".join(f"file-item-{index % 100}" for index in range(100_000))
         file_large_payload = json.dumps({
