@@ -5,6 +5,7 @@ import ast
 import base64
 import contextlib
 import importlib.util
+import inspect
 import io
 import json
 import os
@@ -38,8 +39,7 @@ def assigned_strings(tree):
     return values
 
 def is_legacy(tree, values):
-    if not isinstance(values.get("TOOL_ID"), str) or not ID_PATTERN.fullmatch(values["TOOL_ID"]):
-        return False
+    # A run() function is an optional adapter entry point; TOOL_ID is not required.
     return any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "run"
                for node in (tree.body if tree else []))
 
@@ -196,7 +196,18 @@ def execute_tool(tool, args, raw_bytes):
             options["input_file_names"] = [name for name, _ in files]
             captured_out, captured_err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(captured_out), contextlib.redirect_stderr(captured_err):
-                result = module.run(combined, options)
+                signature = inspect.signature(module.run)
+                parameters = list(signature.parameters.values())
+                positional = [item for item in parameters if item.kind in (
+                    inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD
+                )]
+                has_varargs = any(item.kind == inspect.Parameter.VAR_POSITIONAL for item in parameters)
+                if has_varargs or len(positional) >= 2:
+                    result = module.run(combined, options)
+                elif len(positional) == 1:
+                    result = module.run(combined)
+                else:
+                    result = module.run()
             printed = captured_out.getvalue()
             errors = captured_err.getvalue()
             if isinstance(result, dict) and "output" in result:
