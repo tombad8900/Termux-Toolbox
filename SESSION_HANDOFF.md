@@ -213,3 +213,11 @@
 - Current direction: optional per-plugin schema (TOOL_SETTINGS for packaged plugins; sidecar settings JSON for user plugins), dynamic UI, independent persisted values, and settings passed through the authenticated stdin payload.
 - Legacy run(raw, options) receives options["settings"]; standalone scripts can read TERMUX_TOOLBOX_SETTINGS. Existing scripts without a schema remain unchanged.
 - Current bundle target version: 6. Verify manifest hashes, tests, installer version and Activity INSTALL_VERSION before building.
+
+
+## 2026-11-23 — Python adaptation engine v7
+- الفرع: `feature/quick-tools-20261123`.
+- محرك Quick Tools يحلل كود الإضافة قبل التشغيل ويستخرج URL خارجيًا من المدخل، ويكيّف نسخة تنفيذ مؤقتة في الذاكرة للأنماط الشائعة (متغيرات URL المعروفة، رابط مباشر وحيد داخل استدعاء تنقل/شبكة، argparse، sys.argv[1]، وstdin/input). يبقى ملف الإضافة الأصلي دون تعديل.
+- المكتبات الناقصة تُعرض للموافقة؛ التثبيت إلى `quick-tools/deps/<plugin_id>` بدل Python العام، ثم إعادة تشغيل الإضافة تلقائيًا مع بقاء النص والملفات المحددة.
+- الإصدار 7 متزامن في manifest وInstaller وActivity. أضيفت حالات regression للأنماط المذكورة ولعدم استبدال base_url.
+- **الحالة الحالية: تغييرات مصدرية فقط، لم تُختبر بعد على Termux.** الخطوة التالية للمستخدم: مزامنة الفرع وتشغيل py_compile واختبارات quicktools؛ بعد نجاحها Gradle assembleDebug ثم تجربة APK. اختبر أولًا إضافة صغيرة ذات رابط ثابت، ثم إضافة تستخدم argparse، ثم مكتبة ناقصة تجريبية. لا تختبر مكتبة ثقيلة/native قبل إثبات المسار الأساسي.
