@@ -53,7 +53,18 @@ def metadata_for(path, tool_id, values, disabled=False):
                 meta = parsed
         except Exception:
             meta = {}
-    doc = ast.get_docstring(parse_tree(path)) if path.is_file() else None
+    tree = parse_tree(path) if path.is_file() else None
+    doc = ast.get_docstring(tree) if tree else None
+    declared = []
+    if tree:
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "TOOL_SETTINGS" for t in node.targets):
+                try:
+                    value = ast.literal_eval(node.value)
+                    if isinstance(value, list): declared = value
+                except Exception: pass
+    settings_schema = meta.get("settings", declared)
+    if not isinstance(settings_schema, list): settings_schema = []
     name = meta.get("name") or values.get("TOOL_NAME") or (doc.splitlines()[0] if doc else tool_id.replace("_", " ").title())
     description = meta.get("description") or values.get("TOOL_DESCRIPTION") or (
         "\n".join(doc.splitlines()[1:]) if doc and len(doc.splitlines()) > 1 else "")
@@ -63,6 +74,7 @@ def metadata_for(path, tool_id, values, disabled=False):
         "description": str(description)[:300],
         "icon": str(meta.get("icon") or values.get("TOOL_ICON") or "🧩")[:8],
         "category": str(meta.get("category") or values.get("TOOL_CATEGORY") or "عام")[:40],
+        "settings": settings_schema[:30],
         "disabled": disabled
     }
 
@@ -113,9 +125,9 @@ def parse_payload(data):
     try:
         payload = json.loads(text)
     except Exception:
-        return text, []
+        return text, [], {}
     if not isinstance(payload, dict) or payload.get("__quicktools_payload__") != 1:
-        return text, []
+        return text, [], {}
     input_text = payload.get("text", "")
     if not isinstance(input_text, str):
         raise ValueError("صيغة النص المرسل غير صالحة")
@@ -135,7 +147,9 @@ def parse_payload(data):
         if total > MAX_INPUT_BYTES:
             raise ValueError("إجمالي حجم الملفات يتجاوز 32 ميجابايت")
         decoded.append((Path(item["name"]).name[:120] or "input.txt", content))
-    return input_text, decoded
+    settings = payload.get("settings", {})
+    if not isinstance(settings, dict) or len(settings) > 50: raise ValueError("إعدادات الإضافة غير صالحة")
+    return input_text, decoded, settings
 
 def find_missing_module(error_text):
     match = re.search(r"""No module named ['"]([^'"]+)['"]""", error_text or "")
@@ -205,7 +219,7 @@ def load_legacy(path):
 
 def execute_tool(tool, args, raw_bytes):
     started = time.monotonic()
-    input_text, files = parse_payload(raw_bytes)
+    input_text, files, settings = parse_payload(raw_bytes)
     file_texts = []
     with tempfile.TemporaryDirectory(prefix="termux-toolbox-quicktool-") as temp_dir:
         temp_paths = []
@@ -226,9 +240,8 @@ def execute_tool(tool, args, raw_bytes):
             raise ValueError("تعذر قراءة صياغة كود الأداة")
         if tool["legacy"]:
             module = load_legacy(path)
-            options = vars(args).copy()
-            options["input_files"] = temp_paths
-            options["input_file_names"] = [name for name, _ in files]
+            options = {"settings": settings, "input_files": temp_paths,
+                       "input_file_names": [name for name, _ in files]}
             path_mode = bool(files) and expects_path_input(tree)
             run_inputs = temp_paths if path_mode else [combined]
             run_names = [name for name, _ in files] if path_mode else []
@@ -287,7 +300,8 @@ def execute_tool(tool, args, raw_bytes):
                 [sys.executable, str(path), *argv_files],
                 input=combined.encode("utf-8"),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                timeout=max(1, args.run_timeout), cwd=str(Path.home())
+                timeout=600, cwd=str(Path.home()),
+                env=dict(os.environ, TERMUX_TOOLBOX_SETTINGS=json.dumps(settings, ensure_ascii=False))
             )
             stdout = child.stdout.decode("utf-8", "replace")
             stderr = child.stderr.decode("utf-8", "replace")
@@ -310,12 +324,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tool", default="list_cleaner")
     parser.add_argument("--list-tools", action="store_true")
-    parser.add_argument("--timeout", type=int, default=8)
-    parser.add_argument("--threads", type=int, default=20)
-    parser.add_argument("--mode", choices=("sample", "full"), default="sample")
-    parser.add_argument("--sample-size", type=int, default=50)
-    parser.add_argument("--target", choices=("m3u", "json", "csv", "txt"), default="m3u")
-    parser.add_argument("--run-timeout", type=int, default=600)
+    # Plugin settings travel through the authenticated stdin payload.
     args = parser.parse_args()
     tools = discover_tools()
     if args.list_tools:
