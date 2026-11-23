@@ -1004,7 +1004,7 @@ class QuickToolsActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     companion object {
-        private const val INSTALL_VERSION = 6
+        private const val INSTALL_VERSION = 7
         private const val MAX_UPLOAD_BYTES = 22 * 1024 * 1024
     }
 }
