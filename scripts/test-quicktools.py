@@ -133,7 +133,7 @@ def run(raw, options):
         assert path.read_text(encoding="utf-8") == valid_plugin
 
         # Ordinary scripts require no TOOL_ID, TOOL_NAME, or run() wrapper.
-        plain_script = """import re
+        plain_script = r"""import re
 from collections import Counter
 
 text = input("الصق النص: ")
