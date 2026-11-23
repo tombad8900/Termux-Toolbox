@@ -90,3 +90,9 @@ Termux-Toolbox is an Android companion for the real Termux environment. Preserve
 - Plugin validation is not a sandbox. User plugin code executes with Termux user permissions; UI must warn users to run trusted code only.
 - Keep M3U as the default IPTV export and preserve EXTINF attributes/directives and Arabic titles through round-trip conversion.
 - Before reporting completion, run `python -m py_compile app/src/main/assets/quicktools/*.py scripts/test-quicktools.py`, `python scripts/test-quicktools.py`, then Gradle compile/build on Termux. Do not claim these passed until results are observed.
+
+## Quick Tools plugin-defined settings
+- Each plugin may declare an optional literal `TOOL_SETTINGS` list or store a settings schema in its user sidecar metadata. Supported field types: text, number, boolean, choice.
+- QuickToolsActivity renders only declared fields, persists values per plugin, and sends settings inside the authenticated stdin envelope. Never pass plugin settings or input through RUN_COMMAND arguments.
+- Legacy run(raw, options) plugins receive only their own settings under options["settings"]; ordinary scripts may read JSON from TERMUX_TOOLBOX_SETTINGS. No shared mode/thread/timeout/target defaults are imposed.
+- Keep bundle manifest, installer and Activity version synchronized; current bundle version 6.
