@@ -195,3 +195,10 @@
 - `quicktools.py` extracts missing module names from `ModuleNotFoundError` for standalone scripts and run adapters, exposing `missing_module` in the JSON result.
 - UI prompts the user to install using pip; package field defaults to the import root but is editable to handle distribution/import-name differences. Installation is user-approved, through loopback socket and separated argv; no shell interpolation.
 - Test suite includes a deliberately missing module and static UI assertion. Still pending Termux py_compile/test/build/device checks.
+
+
+### Final source review notes
+- Per-file removal is available in selected-input rows; the list is cleared only after a successful result. Byte buffers used for decoded source files are cleared after conversion.
+- File path adapter recognizes `sys.argv`, `from sys import argv`, and `argparse`; it keeps stdin content flowing for scripts that use `input()` as well.
+- Regression script now includes the exact unwrapped input()/print() acceptance script, old run(raw, options), one-argument run() without TOOL_ID, 100k-line file-envelope input, temporary path cleanup, and a missing-module test.
+- Recomputed all six SHA-256 values in the v5 manifest; all match current asset file contents. No Python test, Gradle build, or device test has yet been executed after these edits.
