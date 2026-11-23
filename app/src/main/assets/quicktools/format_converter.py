@@ -7,6 +7,7 @@ import re
 TOOL_ID = "format_converter"
 TOOL_NAME = "محول الصيغ"
 TOOL_DESCRIPTION = "تحويل قوائم IPTV بصيغة M3U وJSON وCSV والنص"
+TOOL_SETTINGS = [{"key":"target","label":"صيغة الإخراج","type":"choice","options":["M3U","JSON","CSV","TXT"],"values":["m3u","json","csv","txt"],"default":"m3u"}]
 
 def _safe(value):
     return str(value).replace("\r", " ").replace("\n", " ").strip()
@@ -131,7 +132,7 @@ def _to_m3u(rows, metadata):
 
 def run(raw, options):
     rows, metadata = _read(raw)
-    target = options.get("target", "m3u")
+    target = options.get("settings", {}).get("target", "m3u")
     if target == "m3u":
         output = _to_m3u(rows, metadata)
     elif target == "json":
