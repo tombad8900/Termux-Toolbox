@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
@@ -34,7 +35,8 @@ class QuickToolsActivity : Activity() {
     private data class Tool(
         val id: String, val name: String, val description: String,
         val source: String, val filename: String,
-        val icon: String = "🧩", val category: String = "عام"
+        val icon: String = "🧩", val category: String = "عام",
+        val settings: JSONArray = JSONArray()
     )
     private data class SelectedInputFile(val uri: Uri, val name: String, val size: Long?)
     private lateinit var client: TermuxCommandClient
@@ -49,6 +51,8 @@ class QuickToolsActivity : Activity() {
     private lateinit var copyAllButton: Button
     private lateinit var copySummaryButton: Button
     private lateinit var filesContainer: LinearLayout
+    private lateinit var settingsContainer: LinearLayout
+    private val settingViews = mutableMapOf<String, View>()
     private lateinit var progress: ProgressBar
     private val tools = mutableListOf<Tool>()
     private val selectedFiles = mutableListOf<SelectedInputFile>()
@@ -194,20 +198,13 @@ class QuickToolsActivity : Activity() {
         actions.addView(actionButton("نسخ الكود") { readSource(tool) { if (it != null) copyCode(it) } },
             LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
         root.addView(actions, top(10))
-        val isCheck = tool.id == "iptv_checker" || tool.id == "link_checker"
-        val modeLabel = label("وضع الفحص", 13, true)
-        root.addView(modeLabel, top(12))
-        modeLabel.visibility = if (isCheck) View.VISIBLE else View.GONE
-        mode = spinner(listOf("عينة سريعة (50)", "فحص كامل"))
-        root.addView(mode, top(4))
-        mode.visibility = if (isCheck) View.VISIBLE else View.GONE
-        val isConverter = tool.id == "format_converter"
-        val targetLabel = label("صيغة الإخراج", 13, true)
-        root.addView(targetLabel, top(10))
-        targetLabel.visibility = if (isConverter) View.VISIBLE else View.GONE
-        target = spinner(listOf("M3U", "JSON", "CSV", "TXT"))
-        root.addView(target, top(4))
-        target.visibility = if (isConverter) View.VISIBLE else View.GONE
+        settingViews.clear()
+        settingsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (tool.settings.length() > 0) {
+            root.addView(label("إعدادات الأداة", 15, true), top(12))
+            root.addView(settingsContainer, top(4))
+            renderToolSettings(tool)
+        }
         root.addView(label("المدخلات", 14, true), top(14))
         input = EditText(this).apply {
             hint = "الصق النص أو الروابط أو قائمة IPTV..."
@@ -256,6 +253,73 @@ class QuickToolsActivity : Activity() {
             setBackgroundColor(0xFFFFFFFF.toInt())
         }
         root.addView(output, top(6))
+    }
+
+    private fun renderToolSettings(tool: Tool) {
+        val prefs = getSharedPreferences("quick_tools_settings", MODE_PRIVATE)
+        val saved = runCatching { JSONObject(prefs.getString(tool.id, "{}") ?: "{}") }.getOrDefault(JSONObject())
+        for (i in 0 until tool.settings.length()) {
+            val item = tool.settings.optJSONObject(i) ?: continue
+            val key = item.optString("key")
+            val title = item.optString("label", key)
+            if (!key.matches(Regex("[a-z][a-z0-9_]{0,39}"))) continue
+            settingsContainer.addView(label(title, 13, true), top(8))
+            val kind = item.optString("type", "text")
+            val current = if (saved.has(key)) saved.opt(key) else item.opt("default")
+            val control: View = when (kind) {
+                "choice" -> {
+                    val options = item.optJSONArray("options") ?: JSONArray()
+                    val values = item.optJSONArray("values")
+                    val labels = (0 until options.length()).map { options.optString(it) }
+                    Spinner(this).apply {
+                        adapter = ArrayAdapter(this@QuickToolsActivity, android.R.layout.simple_spinner_dropdown_item, labels)
+                        val wanted = current?.toString() ?: ""
+                        var selected = -1
+                        for (j in labels.indices) {
+                            val value = if (values != null && values.length() > j) values.optString(j) else labels[j]
+                            if (value == wanted || labels[j] == wanted) selected = j
+                        }
+                        setSelection(if (selected >= 0) selected else 0)
+                    }
+                }
+                "boolean" -> Switch(this).apply { text = title; isChecked = current == true || current?.toString() == "true" }
+                "number" -> EditText(this).apply {
+                    setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    setText(current?.toString() ?: ""); hint = "أدخل رقمًا"
+                }
+                else -> EditText(this).apply { setSingleLine(true); setText(current?.toString() ?: ""); hint = "أدخل قيمة" }
+            }
+            settingViews[key] = control
+            settingsContainer.addView(control, top(3))
+        }
+    }
+
+    private fun collectToolSettings(tool: Tool): JSONObject {
+        val values = JSONObject()
+        for (i in 0 until tool.settings.length()) {
+            val item = tool.settings.optJSONObject(i) ?: continue
+            val key = item.optString("key")
+            val control = settingViews[key] ?: continue
+            val kind = item.optString("type", "text")
+            val value: Any = when (kind) {
+                "choice" -> {
+                    val index = (control as Spinner).selectedItemPosition
+                    val mapped = item.optJSONArray("values")
+                    if (mapped != null && index >= 0 && mapped.length() > index) mapped.optString(index)
+                    else item.optJSONArray("options")?.optString(index) ?: ""
+                }
+                "boolean" -> (control as Switch).isChecked
+                "number" -> {
+                    val number = (control as EditText).text.toString().trim().toDoubleOrNull()
+                        ?: item.optDouble("default", 0.0)
+                    number.coerceIn(item.optDouble("min", -1.0e12), item.optDouble("max", 1.0e12))
+                }
+                else -> (control as EditText).text.toString()
+            }
+            values.put(key, value)
+        }
+        getSharedPreferences("quick_tools_settings", MODE_PRIVATE).edit().putString(tool.id, values.toString()).apply()
+        return values
     }
 
     private fun manageMenu(tool: Tool) {
@@ -407,7 +471,8 @@ class QuickToolsActivity : Activity() {
             EditText(this).apply { hint = "الاسم"; setText(tool.name) },
             EditText(this).apply { hint = "الوصف"; setText(tool.description); minLines = 2 },
             EditText(this).apply { hint = "الأيقونة"; setText(tool.icon) },
-            EditText(this).apply { hint = "التصنيف"; setText(tool.category) }
+            EditText(this).apply { hint = "التصنيف"; setText(tool.category) },
+            EditText(this).apply { hint = "تعريف إعدادات الإضافة بصيغة JSON (اختياري)"; setText(tool.settings.toString(2)); minLines = 5; textSize = 11f; typeface = Typeface.MONOSPACE }
         )
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -418,7 +483,7 @@ class QuickToolsActivity : Activity() {
             .setView(form)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ") { _, _ ->
-                managerAction("metadata", tool, fields.map { it.text.toString() })
+                managerAction("metadata", tool, fields.take(4).map { it.text.toString() } + fields[4].text.toString())
             }.show()
     }
 
@@ -565,7 +630,8 @@ class QuickToolsActivity : Activity() {
                     tools.add(Tool(
                         item.getString("id"), item.getString("name"), item.optString("description"),
                         item.optString("source", "user"), item.optString("filename", item.getString("id") + ".py"),
-                        item.optString("icon", "🧩"), item.optString("category", "عام")
+                        item.optString("icon", "🧩"), item.optString("category", "عام"),
+                        item.optJSONArray("settings") ?: JSONArray()
                     ))
                 }
                 getSharedPreferences("quick_tools", MODE_PRIVATE).edit()
@@ -604,8 +670,7 @@ class QuickToolsActivity : Activity() {
 
         val manualText = input.text.toString()
         val fileSnapshot = selectedFiles.toList()
-        val checkMode = if (mode.selectedItemPosition == 1) "full" else "sample"
-        val targetName = listOf("m3u", "json", "csv", "txt").getOrElse(target.selectedItemPosition) { "m3u" }
+        val toolSettings = collectToolSettings(tool)
         lastOutput = ""
         lastSummary = ""
         saveButton.isEnabled = false
@@ -640,22 +705,13 @@ class QuickToolsActivity : Activity() {
                     .put("__quicktools_payload__", 1)
                     .put("text", manualText)
                     .put("files", fileArray)
+                    .put("settings", toolSettings)
                 val payload = envelope.toString().toByteArray(Charsets.UTF_8)
                 if (payload.size > QuickToolsSocketTransfer.MAX_PAYLOAD_BYTES) {
                     throw IOException("حجم المدخلات بعد تجهيزها يتجاوز الحد المسموح.")
                 }
 
-                val command = listOf(
-                    pythonPath,
-                    homePath + "/builtin/quicktools.py",
-                    "--tool", tool.id,
-                    "--timeout", "8",
-                    "--threads", "20",
-                    "--mode", checkMode,
-                    "--sample-size", "50",
-                    "--target", targetName,
-                    "--run-timeout", "600"
-                )
+                val command = listOf(pythonPath, homePath + "/builtin/quicktools.py", "--tool", tool.id)
                 runOnUiThread {
                     if (isFinishing || isDestroyed) {
                         payload.fill(0)
@@ -926,7 +982,7 @@ class QuickToolsActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     companion object {
-        private const val INSTALL_VERSION = 5
+        private const val INSTALL_VERSION = 6
         private const val MAX_UPLOAD_BYTES = 22 * 1024 * 1024
     }
 }
