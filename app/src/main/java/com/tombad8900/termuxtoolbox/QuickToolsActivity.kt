@@ -246,7 +246,6 @@ class QuickToolsActivity : Activity() {
             typeface = Typeface.MONOSPACE
             textDirection = View.TEXT_DIRECTION_LTR
             setTextIsSelectable(true)
-            setTextIsSelectable(true)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(0xFFFFFFFF.toInt())
         }
@@ -448,7 +447,7 @@ class QuickToolsActivity : Activity() {
             return
         }
         val folder = if (tool.source == "builtin") "builtin" else "user"
-        val script = "cat \\"" + home + "/" + folder + "/" + tool.filename + "\\""
+        val script = "cat " + home + "/" + folder + "/" + tool.filename
         client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
             TermuxCommand.TERMUX_HOME, "قراءة كود الأداة", timeoutMs = 15000L)) {
             callback(if (it.isSuccess) it.stdout else null)
@@ -854,6 +853,10 @@ class QuickToolsActivity : Activity() {
     @Deprecated("Activity result callback retained for minSdk compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == requestPickFiles && resultCode == RESULT_OK) {
+            addPickedFiles(data)
+            return
+        }
         if (requestCode == requestSave && resultCode == RESULT_OK) {
             val uri: Uri = data?.data ?: return
             try {
@@ -883,5 +886,8 @@ class QuickToolsActivity : Activity() {
     private fun top(value: Int) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(value) }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    companion object { private const val INSTALL_VERSION = 5 }
+    companion object {
+        private const val INSTALL_VERSION = 5
+        private const val MAX_UPLOAD_BYTES = 22 * 1024 * 1024
+    }
 }
