@@ -23,6 +23,8 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.atomic.AtomicBoolean
@@ -589,8 +591,11 @@ class QuickToolsActivity : Activity() {
                 tools.clear()
                 for (i in 0 until array.length()) {
                     val item = array.getJSONObject(i)
-                    tools.add(Tool(item.getString("id"), item.getString("name"), item.optString("description"),
-                        item.optString("source", "user"), item.optString("filename", item.getString("id") + ".py")))
+                    tools.add(Tool(
+                        item.getString("id"), item.getString("name"), item.optString("description"),
+                        item.optString("source", "user"), item.optString("filename", item.getString("id") + ".py"),
+                        item.optString("icon", "🧩"), item.optString("category", "عام")
+                    ))
                 }
                 getSharedPreferences("quick_tools", MODE_PRIVATE).edit()
                     .putInt("installed_version", INSTALL_VERSION).apply()
@@ -615,67 +620,227 @@ class QuickToolsActivity : Activity() {
     private fun runTool() {
         if (!busy.compareAndSet(false, true)) return
         val tool = activeTool
-        if (tool == null || input.text.isNullOrBlank()) {
+        if (tool == null || (input.text.isNullOrBlank() && selectedFiles.isEmpty())) {
             busy.set(false)
-            status.text = "أدخل المحتوى أولًا."
+            status.text = "أدخل نصًا أو اختر ملفًا أولًا."
             return
         }
-        if (!tool.id.matches(Regex("[a-z][a-z0-9_]{1,39}"))) {
+        if (!tool.id.matches(Regex("[a-z][a-z0-9_]{1,39}")) || tool.filename.endsWith(".disabled")) {
             busy.set(false)
-            status.text = "معرّف الأداة غير صالح."
+            status.text = "هذه الأداة غير متاحة للتشغيل."
             return
         }
 
-        val payload = input.text.toString().toByteArray(Charsets.UTF_8)
-        input.setText("")
-        lastOutput = ""
-        saveButton.isEnabled = false
-        runButton.isEnabled = false
-        status.text = "جارٍ تنفيذ " + tool.name + "..."
-        output.text = "جارٍ المعالجة..."
-
+        val manualText = input.text.toString()
+        val fileSnapshot = selectedFiles.toList()
         val checkMode = if (mode.selectedItemPosition == 1) "full" else "sample"
         val targetName = listOf("m3u", "json", "csv", "txt").getOrElse(target.selectedItemPosition) { "m3u" }
-        val command = listOf(
-            pythonPath,
-            homePath + "/builtin/quicktools.py",
-            "--tool", tool.id,
-            "--timeout", "8",
-            "--threads", "20",
-            "--mode", checkMode,
-            "--sample-size", "50",
-            "--target", targetName
-        )
+        lastOutput = ""
+        lastSummary = ""
+        saveButton.isEnabled = false
+        copyAllButton.isEnabled = false
+        copySummaryButton.isEnabled = false
+        runButton.isEnabled = false
+        progress.visibility = View.VISIBLE
+        status.text = if (fileSnapshot.isEmpty()) "جارٍ تجهيز المدخلات..." else "جارٍ قراءة الملفات..."
+        output.text = "جارٍ المعالجة..."
 
-        executeWithInput(payload, command, "تشغيل " + tool.name, 600_000L) { result ->
-            when {
-                result.transportError != null -> {
-                    status.text = "فشل الاتصال المحلي بـ Termux: " + result.transportError.take(250)
-                    output.text = result.stderr.take(4000)
+        Thread({
+            try {
+                val fileArray = JSONArray()
+                var totalFileBytes = 0L
+                for (selected in fileSnapshot) {
+                    val raw = readUriBytes(selected.uri, MAX_UPLOAD_BYTES)
+                    val decoded = decodeTextFile(raw)
+                    val normalized = decoded.toByteArray(Charsets.UTF_8)
+                    totalFileBytes += normalized.size
+                    if (totalFileBytes > MAX_UPLOAD_BYTES) {
+                        throw IOException("إجمالي حجم الملفات يتجاوز 22 ميجابايت.")
+                    }
+                    fileArray.put(JSONObject()
+                        .put("name", selected.name)
+                        .put("data", Base64.encodeToString(normalized, Base64.NO_WRAP)))
                 }
-                result.exitCode != 0 -> {
-                    status.text = "فشل تنفيذ الأداة."
-                    output.text = result.stderr.ifBlank { result.stdout }.take(4000)
+
+                val envelope = JSONObject()
+                    .put("__quicktools_payload__", 1)
+                    .put("text", manualText)
+                    .put("files", fileArray)
+                val payload = envelope.toString().toByteArray(Charsets.UTF_8)
+                if (payload.size > QuickToolsSocketTransfer.MAX_PAYLOAD_BYTES) {
+                    throw IOException("حجم المدخلات بعد تجهيزها يتجاوز الحد المسموح.")
                 }
-                else -> showResult(result.stdout.toByteArray(Charsets.UTF_8))
+
+                val command = listOf(
+                    pythonPath,
+                    homePath + "/builtin/quicktools.py",
+                    "--tool", tool.id,
+                    "--timeout", "8",
+                    "--threads", "20",
+                    "--mode", checkMode,
+                    "--sample-size", "50",
+                    "--target", targetName,
+                    "--run-timeout", "600"
+                )
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) {
+                        payload.fill(0)
+                        busy.set(false)
+                        return@runOnUiThread
+                    }
+                    status.text = "جارٍ تنفيذ " + tool.name + "..."
+                    input.setText("")
+                    executeWithInput(payload, command, "تشغيل " + tool.name, 600_000L) { result ->
+                        when {
+                            result.transportError != null -> {
+                                status.text = "فشل الاتصال المحلي بـ Termux: " + result.transportError.take(250)
+                                output.text = result.stderr.take(4000)
+                            }
+                            result.exitCode != 0 -> {
+                                status.text = "فشل تنفيذ الأداة."
+                                output.text = result.stderr.ifBlank { result.stdout }.take(4000)
+                            }
+                            else -> {
+                                showResult(result.stdout.toByteArray(Charsets.UTF_8))
+                                if (result.transportError == null && result.exitCode == 0) {
+                                    selectedFiles.clear()
+                                    renderSelectedFiles()
+                                }
+                            }
+                        }
+                        finishRun()
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = error.message?.take(250) ?: "تعذر قراءة أحد الملفات."
+                    output.text = "لم يتم تشغيل الأداة. تحقق من نوع الملف وترميزه وحجمه."
+                    finishRun()
+                }
             }
-            finishRun()
+        }, "quicktools-input-reader").start()
+    }
+
+    private fun readUriBytes(uri: Uri, limit: Int): ByteArray {
+        val stream = contentResolver.openInputStream(uri)
+            ?: throw IOException("تعذر فتح الملف المحدد.")
+        stream.use { inputStream ->
+            val outputStream = ByteArrayOutputStream()
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val count = inputStream.read(buffer)
+                if (count < 0) break
+                if (outputStream.size().toLong() + count > limit) {
+                    throw IOException("الملف أكبر من الحد المسموح وهو 22 ميجابايت.")
+                }
+                outputStream.write(buffer, 0, count)
+            }
+            return outputStream.toByteArray()
         }
+    }
+
+    private fun decodeTextFile(bytes: ByteArray): String {
+        if (bytes.isEmpty()) return ""
+        val decoded = try {
+            when {
+                bytes.size >= 2 && ((bytes[0].toInt() and 0xff) == 0xff && (bytes[1].toInt() and 0xff) == 0xfe) ->
+                    String(bytes, Charset.forName("UTF-16"))
+                bytes.size >= 2 && ((bytes[0].toInt() and 0xff) == 0xfe && (bytes[1].toInt() and 0xff) == 0xff) ->
+                    String(bytes, Charset.forName("UTF-16"))
+                else -> Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
+            }
+        } catch (_: Exception) {
+            runCatching { String(bytes, Charset.forName("windows-1256")) }.getOrElse {
+                throw IOException("ترميز الملف غير مدعوم. احفظه بصيغة UTF-8.")
+            }
+        }
+        if (decoded.any { it == '\u0000' }) {
+            throw IOException("يبدو أن الملف ثنائي أو غير نصي؛ اختر ملفًا نصيًا مثل TXT أو M3U أو CSV أو JSON.")
+        }
+        val controls = decoded.count { it < ' ' && it != '\n' && it != '\r' && it != '\t' && it != '\u000c' }
+        if (controls > decoded.length / 100.coerceAtLeast(1)) {
+            throw IOException("محتوى الملف لا يبدو نصًا قابلًا للقراءة.")
+        }
+        return decoded
+    }
+
+    private fun pickFiles() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, requestPickFiles)
+    }
+
+    private fun addPickedFiles(data: Intent?) {
+        val uris = mutableListOf<Uri>()
+        val clip = data?.clipData
+        if (clip != null) {
+            for (index in 0 until clip.itemCount) uris.add(clip.getItemAt(index).uri)
+        } else data?.data?.let { uris.add(it) }
+        for (uri in uris) {
+            if (selectedFiles.any { it.uri == uri }) continue
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) { }
+            var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file.txt"
+            var size: Long? = null
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIndex >= 0) name = cursor.getString(nameIndex) ?: name
+                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
+                }
+            }
+            selectedFiles.add(SelectedInputFile(uri, name, size))
+        }
+        renderSelectedFiles()
+    }
+
+    private fun renderSelectedFiles() {
+        if (!::filesInfo.isInitialized) return
+        filesInfo.text = if (selectedFiles.isEmpty()) "لم يتم اختيار ملفات."
+        else selectedFiles.joinToString("\n") { file ->
+            file.name + "  •  " + (file.size?.let { formatBytes(it) } ?: "الحجم غير معروف")
+        }
+    }
+
+    private fun formatBytes(bytes: Long): String = when {
+        bytes >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024f * 1024f))
+        bytes >= 1024L -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024f)
+        else -> "$bytes B"
     }
 
     private fun showResult(payload: ByteArray) {
         try {
             val result = JSONObject(String(payload, Charsets.UTF_8))
-            val summary = result.optString("summary", "اكتملت العملية")
+            lastSummary = result.optString("summary", "اكتملت العملية")
             lastOutput = result.optString("output")
-            status.text = summary
-            output.text = if (lastOutput.length > 18000) lastOutput.take(18000) + "\n... احفظ الملف لعرض الباقي." else lastOutput
+            status.text = lastSummary
+            output.text = if (lastOutput.length > 18000) {
+                lastOutput.take(18000) + "\n\n... عُرض جزء من النتيجة فقط. استخدم النسخ الكامل أو الحفظ."
+            } else lastOutput
             saveButton.isEnabled = lastOutput.isNotEmpty()
-            if (!result.optBoolean("ok", false)) status.text = "لم تكتمل الأداة: " + summary
-        } catch (_: Exception) { status.text = "تعذر تحليل النتيجة."; output.text = String(payload, Charsets.UTF_8).take(4000) }
+            copyAllButton.isEnabled = lastOutput.isNotEmpty()
+            copySummaryButton.isEnabled = lastSummary.isNotEmpty()
+            if (!result.optBoolean("ok", false)) status.text = "لم تكتمل الأداة: " + lastSummary
+        } catch (_: Exception) {
+            status.text = "تعذر تحليل النتيجة."
+            output.text = String(payload, Charsets.UTF_8).take(4000)
+        }
     }
 
-    private fun finishRun() { busy.set(false); runButton.isEnabled = true }
+    private fun finishRun() {
+        busy.set(false)
+        progress.visibility = View.GONE
+        runButton.isEnabled = activeTool?.filename?.endsWith(".disabled") == false
+    }
 
     private fun saveResult() {
         if (lastOutput.isEmpty()) return
