@@ -1,43 +1,238 @@
 #!/usr/bin/env python3
-"""Minimal plugin host for Termux Toolbox Quick Tools."""
+"""Quick Tools host: legacy function plugins and ordinary standalone Python scripts."""
 import argparse
 import ast
+import base64
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 USER_PLUGINS = Path(os.environ.get("QUICKTOOLS_USER_DIR", str(ROOT.parent / "user")))
 ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
+MAX_INPUT_BYTES = 32 * 1024 * 1024
 
-def load_plugins():
+def parse_tree(path):
+    try:
+        return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except Exception:
+        return None
+
+def assigned_strings(tree):
+    values = {}
+    if tree is None:
+        return values
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    values[target.id] = node.value.value
+    return values
+
+def is_legacy(tree, values):
+    if not isinstance(values.get("TOOL_ID"), str) or not ID_PATTERN.fullmatch(values["TOOL_ID"]):
+        return False
+    return any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "run"
+               for node in (tree.body if tree else []))
+
+def metadata_for(path, tool_id, values, disabled=False):
+    meta = {}
+    sidecar = USER_PLUGINS / (tool_id + ".json")
+    if sidecar.is_file():
+        try:
+            parsed = json.loads(sidecar.read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                meta = parsed
+        except Exception:
+            meta = {}
+    doc = ast.get_docstring(parse_tree(path)) if path.is_file() else None
+    name = meta.get("name") or values.get("TOOL_NAME") or (doc.splitlines()[0] if doc else tool_id.replace("_", " ").title())
+    description = meta.get("description") or values.get("TOOL_DESCRIPTION") or (
+        "\n".join(doc.splitlines()[1:]) if doc and len(doc.splitlines()) > 1 else "")
+    return {
+        "id": tool_id,
+        "name": str(name)[:80],
+        "description": str(description)[:300],
+        "icon": str(meta.get("icon") or values.get("TOOL_ICON") or "🧩")[:8],
+        "category": str(meta.get("category") or values.get("TOOL_CATEGORY") or "عام")[:40],
+        "disabled": disabled
+    }
+
+def discover_tools():
     found = {}
-    for folder in (ROOT, USER_PLUGINS):
+    for folder, source in ((ROOT, "builtin"), (USER_PLUGINS, "user")):
         if not folder.is_dir():
             continue
         for path in sorted(folder.glob("*.py")):
-            if path.name == Path(__file__).name or path.name.startswith("_"):
+            if path.name in ("quicktools.py", "tool_manager.py") or path.name.startswith("_"):
                 continue
-            try:
-                spec = importlib.util.spec_from_file_location("quicktool_" + path.stem, path)
-                if spec is None or spec.loader is None:
-                    continue
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
-                tool_id = str(getattr(module, "TOOL_ID", ""))
-                if not ID_PATTERN.fullmatch(tool_id) or not callable(getattr(module, "run", None)):
-                    continue
-                # Built-ins take precedence; user plugins may only add new IDs.
-                if tool_id not in found or folder == ROOT:
-                    found[tool_id] = module
-            except Exception:
-                # A broken plugin must not prevent other tools from loading.
+            tree = parse_tree(path)
+            values = assigned_strings(tree)
+            if source == "builtin":
+                tool_id = values.get("TOOL_ID")
+            else:
+                meta_path = folder / (path.stem + ".json")
+                tool_id = path.stem
+                if not meta_path.exists() and isinstance(values.get("TOOL_ID"), str):
+                    tool_id = values["TOOL_ID"]
+            if not isinstance(tool_id, str) or not ID_PATTERN.fullmatch(tool_id):
                 continue
+            legacy = is_legacy(tree, values)
+            item = metadata_for(path, tool_id, values)
+            item.update({
+                "source": source, "filename": path.name,
+                "legacy": legacy, "kind": "legacy" if legacy else "script"
+            })
+            if tool_id not in found or source == "builtin":
+                found[tool_id] = item
+        if source == "user":
+            for path in sorted(folder.glob("*.py.disabled")):
+                tool_id = path.name[:-len(".py.disabled")]
+                if not ID_PATTERN.fullmatch(tool_id) or tool_id in found:
+                    continue
+                tree = parse_tree(path)
+                values = assigned_strings(tree)
+                item = metadata_for(path, tool_id, values, disabled=True)
+                item.update({"source": "user", "filename": path.name, "legacy": is_legacy(tree, values),
+                             "kind": "legacy" if is_legacy(tree, values) else "script"})
+                found[tool_id] = item
     return found
+
+def parse_payload(data):
+    if len(data) > MAX_INPUT_BYTES:
+        raise ValueError("حجم المدخلات يتجاوز 32 ميجابايت")
+    text = data.decode("utf-8-sig", "strict")
+    try:
+        payload = json.loads(text)
+    except Exception:
+        return text, []
+    if not isinstance(payload, dict) or payload.get("__quicktools_payload__") != 1:
+        return text, []
+    input_text = payload.get("text", "")
+    if not isinstance(input_text, str):
+        raise ValueError("صيغة النص المرسل غير صالحة")
+    files = payload.get("files", [])
+    if not isinstance(files, list) or len(files) > 20:
+        raise ValueError("قائمة الملفات غير صالحة")
+    total = 0
+    decoded = []
+    for item in files:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not isinstance(item.get("data"), str):
+            raise ValueError("بيانات أحد الملفات غير صالحة")
+        try:
+            content = base64.b64decode(item["data"], validate=True)
+        except Exception:
+            raise ValueError("تعذر فك ترميز أحد الملفات")
+        total += len(content)
+        if total > MAX_INPUT_BYTES:
+            raise ValueError("إجمالي حجم الملفات يتجاوز 32 ميجابايت")
+        decoded.append((Path(item["name"]).name[:120] or "input.txt", content))
+    return input_text, decoded
+
+def uses_argument_files(tree):
+    if tree is None:
+        return False
+    reads_argv = any(
+        isinstance(node, ast.Attribute) and node.attr == "argv" and
+        isinstance(node.value, ast.Name) and node.value.id == "sys"
+        for node in ast.walk(tree)
+    )
+    reads_stdin = any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "input"
+                      for node in ast.walk(tree))
+    reads_sys_stdin = any(isinstance(node, ast.Attribute) and node.attr == "stdin" and
+                          isinstance(node.value, ast.Name) and node.value.id == "sys"
+                          for node in ast.walk(tree))
+    imports_argparse = any(
+        isinstance(node, ast.Import) and any(alias.name == "argparse" for alias in node.names)
+        or isinstance(node, ast.ImportFrom) and node.module == "argparse"
+        for node in ast.walk(tree)
+    )
+    return (reads_argv or imports_argparse) and not (reads_stdin or reads_sys_stdin)
+
+def load_legacy(path):
+    name = "quicktool_user_" + path.stem
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ValueError("تعذر تحميل الإضافة القديمة")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    if not callable(getattr(module, "run", None)):
+        raise ValueError("دالة تشغيل الإضافة القديمة غير موجودة")
+    return module
+
+def execute_tool(tool, args, raw_bytes):
+    started = time.monotonic()
+    input_text, files = parse_payload(raw_bytes)
+    file_texts = []
+    with tempfile.TemporaryDirectory(prefix="termux-toolbox-quicktool-") as temp_dir:
+        temp_paths = []
+        for index, (name, content) in enumerate(files, start=1):
+            safe_name = re.sub(r"[^A-Za-z0-9_.\-\u0600-\u06ff]", "_", name).strip("._") or "input.txt"
+            path = Path(temp_dir) / (f"{index:02d}_{safe_name}")
+            path.write_bytes(content)
+            temp_paths.append(str(path))
+            file_texts.append(content.decode("utf-8-sig", "strict"))
+        combined = input_text
+        if file_texts:
+            joined = "\n".join(file_texts)
+            combined = (combined + "\n" + joined).strip() if combined.strip() else joined
+
+        path = (ROOT if tool["source"] == "builtin" else USER_PLUGINS) / tool["filename"]
+        tree = parse_tree(path)
+        if tree is None:
+            raise ValueError("تعذر قراءة صياغة كود الأداة")
+        if tool["legacy"]:
+            module = load_legacy(path)
+            options = vars(args).copy()
+            options["input_files"] = temp_paths
+            options["input_file_names"] = [name for name, _ in files]
+            captured_out, captured_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(captured_out), contextlib.redirect_stderr(captured_err):
+                result = module.run(combined, options)
+            printed = captured_out.getvalue()
+            errors = captured_err.getvalue()
+            if isinstance(result, dict) and "output" in result:
+                output = str(result.get("output", ""))
+                if printed:
+                    output = printed + output
+                summary = str(result.get("summary", "اكتملت الأداة"))
+                ok = bool(result.get("ok", True))
+            elif result is None:
+                output, summary, ok = printed, "اكتمل تشغيل الإضافة", True
+            else:
+                output, summary, ok = printed + str(result), "اكتمل تشغيل الإضافة", True
+            if errors:
+                output = (output + "\n" + errors).strip()
+            return {"ok": ok, "summary": summary, "output": output,
+                    "elapsed_ms": int((time.monotonic() - started) * 1000)}
+
+        argv_files = temp_paths if files and uses_argument_files(tree) else []
+        try:
+            child = subprocess.run(
+                [sys.executable, str(path), *argv_files],
+                input=combined.encode("utf-8"),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=max(1, args.run_timeout), cwd=str(Path.home())
+            )
+            stdout = child.stdout.decode("utf-8", "replace")
+            stderr = child.stderr.decode("utf-8", "replace")
+            output = stdout
+            if stderr:
+                output = (output + ("\n" if output else "") + stderr).strip()
+            summary = "اكتمل تشغيل السكربت" if child.returncode == 0 else f"انتهى السكربت برمز خطأ {child.returncode}"
+            return {"ok": child.returncode == 0, "summary": summary, "output": output,
+                    "elapsed_ms": int((time.monotonic() - started) * 1000)}
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "summary": "انتهت مهلة تشغيل السكربت", "output": "",
+                    "elapsed_ms": int((time.monotonic() - started) * 1000)}
 
 def main():
     parser = argparse.ArgumentParser()
@@ -48,62 +243,27 @@ def main():
     parser.add_argument("--mode", choices=("sample", "full"), default="sample")
     parser.add_argument("--sample-size", type=int, default=50)
     parser.add_argument("--target", choices=("m3u", "json", "csv", "txt"), default="m3u")
+    parser.add_argument("--run-timeout", type=int, default=600)
     args = parser.parse_args()
-    plugins = load_plugins()
+    tools = discover_tools()
     if args.list_tools:
-        items = [{
-            "id": key,
-            "name": str(getattr(module, "TOOL_NAME", key)),
-            "description": str(getattr(module, "TOOL_DESCRIPTION", "")),
-            "source": "builtin" if Path(module.__file__).parent == ROOT else "user",
-            "filename": Path(module.__file__).name,
-            "disabled": False
-        } for key, module in sorted(plugins.items())]
-        for disabled_path in sorted(USER_PLUGINS.glob("*.py.disabled")):
-            try:
-                tree = ast.parse(disabled_path.read_text(encoding="utf-8"))
-                values = {}
-                for node in tree.body:
-                    if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
-                        for target in node.targets:
-                            if isinstance(target, ast.Name) and target.id in ("TOOL_ID", "TOOL_NAME", "TOOL_DESCRIPTION"):
-                                values[target.id] = node.value.value
-                disabled_id = values.get("TOOL_ID")
-                if (isinstance(disabled_id, str) and ID_PATTERN.fullmatch(disabled_id)
-                        and disabled_id not in plugins):
-                    items.append({
-                        "id": disabled_id,
-                        "name": str(values.get("TOOL_NAME", disabled_id)),
-                        "description": str(values.get("TOOL_DESCRIPTION", "")),
-                        "source": "user",
-                        "filename": disabled_path.name,
-                        "disabled": True
-                    })
-            except Exception:
-                continue
-        print(json.dumps(items, ensure_ascii=False))
+        print(json.dumps(list(sorted(tools.values(), key=lambda item: (item["source"] != "builtin", item["name"].casefold()))),
+                         ensure_ascii=False))
         return 0
-    started = time.monotonic()
     try:
-        module = plugins.get(args.tool)
-        if module is None:
-            raise ValueError("الأداة غير موجودة")
-        raw = sys.stdin.read()
-        result = module.run(raw, vars(args))
-        if not isinstance(result, dict) or "output" not in result:
-            raise ValueError("صيغة نتيجة الأداة غير صحيحة")
-        response = {
-            "ok": bool(result.get("ok", True)),
-            "summary": str(result.get("summary", "اكتملت الأداة")),
-            "output": str(result["output"]),
-            "elapsed_ms": int((time.monotonic() - started) * 1000)
-        }
+        tool = tools.get(args.tool)
+        if tool is None or tool.get("disabled"):
+            raise ValueError("الأداة غير موجودة أو معطلة")
+        response = execute_tool(tool, args, sys.stdin.buffer.read())
         print(json.dumps(response, ensure_ascii=False))
-        return 0  # Tool failures are returned as JSON; keep the transport pipeline successful.
-    except Exception as exc:
-        message = str(exc) if isinstance(exc, ValueError) else "تعذر تنفيذ الأداة"
-        print(json.dumps({"ok": False, "summary": message, "output": ""}, ensure_ascii=False))
         return 0
+    except UnicodeDecodeError:
+        response = {"ok": False, "summary": "ترميز المدخلات غير مدعوم؛ استخدم ملف UTF-8 أو UTF-16.", "output": ""}
+    except Exception as exc:
+        message = str(exc) if isinstance(exc, (ValueError, SyntaxError)) else "تعذر تنفيذ الأداة"
+        response = {"ok": False, "summary": message[:300], "output": ""}
+    print(json.dumps(response, ensure_ascii=False))
+    return 0
 
 if __name__ == "__main__":
     raise SystemExit(main())
