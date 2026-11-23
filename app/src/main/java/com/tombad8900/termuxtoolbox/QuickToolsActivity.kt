@@ -820,12 +820,57 @@ class QuickToolsActivity : Activity() {
             copySummaryButton.isEnabled = lastSummary.isNotEmpty()
             val success = result.optBoolean("ok", false)
             if (!success) status.text = "لم تكتمل الأداة: " + lastSummary
+            val missingModule = result.optString("missing_module").trim()
+            if (missingModule.isNotEmpty()) offerMissingModule(missingModule)
             return success
         } catch (_: Exception) {
             status.text = "تعذر تحليل النتيجة."
             output.text = String(payload, Charsets.UTF_8).take(4000)
             return false
         }
+    }
+
+    private fun offerMissingModule(moduleName: String) {
+        if (!moduleName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*"))) return
+        val packageField = EditText(this).apply {
+            setSingleLine(true)
+            setText(moduleName.substringBefore("."))
+            hint = "اسم الحزمة في pip"
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(label("الأداة تحتاج المكتبة: " + moduleName, 14, true))
+            addView(label("يمكن تعديل اسم حزمة pip إذا كان مختلفًا عن اسم الاستيراد.", 12, false), top(5))
+            addView(packageField, top(8))
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("مكتبة Python غير مثبتة")
+            .setView(content)
+            .setNegativeButton("لاحقًا", null)
+            .setPositiveButton("تثبيت") { _, _ ->
+                val packageName = packageField.text.toString().trim()
+                if (!packageName.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,99}"))) {
+                    status.text = "اسم حزمة pip غير صالح."
+                    return@setPositiveButton
+                }
+                status.text = "جارٍ تثبيت " + packageName + "..."
+                executeWithInput(
+                    ByteArray(0),
+                    listOf(pythonPath, "-m", "pip", "install", packageName),
+                    "تثبيت مكتبة Python",
+                    300_000L
+                ) { result ->
+                    if (result.transportError == null && result.exitCode == 0) {
+                        status.text = "تم تثبيت " + packageName + ". أعد تشغيل الأداة."
+                        Toast.makeText(this, "تم التثبيت", Toast.LENGTH_SHORT).show()
+                    } else {
+                        status.text = "تعذر تثبيت المكتبة: " +
+                            (result.stderr.ifBlank { result.stdout }.ifBlank { result.transportError ?: "تحقق من اتصال الإنترنت وpip." }).take(240)
+                    }
+                }
+            }
+            .show()
     }
 
     private fun finishRun() {
