@@ -252,58 +252,122 @@ class QuickToolsActivity : Activity() {
     }
 
     private fun manageMenu(tool: Tool) {
-        val choices = if (tool.source == "builtin")
-            arrayOf("نسخ الكود الأصلي", "مشاركة الكود")
-        else arrayOf("تعديل الكود", "نسخ الكود", "مشاركة الكود", if (tool.filename.endsWith(".disabled")) "تفعيل الإضافة" else "تعطيل الإضافة", "استعادة نسخة احتياطية", "حذف الإضافة")
+        val choices = if (tool.source == "builtin") arrayOf(
+            "نسخ الكود الأصلي", "مشاركة الكود", "إنشاء نسخة في إضافاتي"
+        ) else arrayOf(
+            "تعديل الكود", "تعديل بيانات الإضافة", "استبدال الكود من الحافظة",
+            "إنشاء نسخة", "نسخ الكود", "مشاركة الكود",
+            if (tool.filename.endsWith(".disabled")) "تفعيل الإضافة" else "تعطيل الإضافة",
+            "استعادة نسخة احتياطية", "حذف الإضافة"
+        )
         android.app.AlertDialog.Builder(this).setTitle("إدارة " + tool.name).setItems(choices) { _, which ->
             if (tool.source == "builtin") {
-                readSource(tool) { if (it != null) if (which == 0) copyCode(it) else shareCode(tool, it) }
+                when (which) {
+                    0 -> readSource(tool) { if (it != null) copyCode(it) }
+                    1 -> readSource(tool) { if (it != null) shareCode(tool, it) }
+                    2 -> duplicateTool(tool)
+                }
             } else when (which) {
                 0 -> readSource(tool) { if (it != null) editor(tool, it) }
-                1 -> readSource(tool) { if (it != null) copyCode(it) }
-                2 -> readSource(tool) { if (it != null) shareCode(tool, it) }
-                3 -> managerAction(if (tool.filename.endsWith(".disabled")) "enable" else "disable", tool)
-                4 -> managerAction("restore", tool)
-                5 -> android.app.AlertDialog.Builder(this).setMessage("سيُحذف ملف الإضافة بعد حفظ نسخة احتياطية.")
-                    .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ -> managerAction("delete", tool) }.show()
+                1 -> editMetadata(tool)
+                2 -> {
+                    val pasted = clipboardText()
+                    if (pasted.isBlank()) status.text = "الحافظة لا تحتوي كودًا نصيًا."
+                    else editor(tool, pasted)
+                }
+                3 -> duplicateTool(tool)
+                4 -> readSource(tool) { if (it != null) copyCode(it) }
+                5 -> readSource(tool) { if (it != null) shareCode(tool, it) }
+                6 -> managerAction(if (tool.filename.endsWith(".disabled")) "enable" else "disable", tool)
+                7 -> managerAction("restore", tool)
+                8 -> android.app.AlertDialog.Builder(this)
+                    .setMessage("سيُحذف ملف الإضافة بعد إنشاء نسخة احتياطية.")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("حذف") { _, _ -> managerAction("delete", tool) }
+                    .show()
             }
         }.show()
     }
 
     private fun editor(existing: Tool?, initial: String) {
+        val name = EditText(this).apply {
+            hint = "اسم الإضافة"
+            setSingleLine(true)
+            setText(existing?.name ?: Regex("""(?m)^TOOL_NAME\s*=\s*['"]([^'"]+)""").find(initial)?.groupValues?.get(1).orEmpty())
+        }
+        val description = EditText(this).apply {
+            hint = "وصف مختصر"
+            setText(existing?.description ?: Regex("""(?m)^TOOL_DESCRIPTION\s*=\s*['"]([^'"]+)""").find(initial)?.groupValues?.get(1).orEmpty())
+            minLines = 2
+            maxLines = 3
+        }
+        val icon = EditText(this).apply {
+            hint = "رمز الأداة (اختياري)"
+            setSingleLine(true)
+            setText(existing?.icon ?: "🧩")
+        }
+        val category = EditText(this).apply {
+            hint = "التصنيف"
+            setSingleLine(true)
+            setText(existing?.category ?: "عام")
+        }
         val code = EditText(this).apply {
             setText(initial)
-            hint = "تنبيه: كود الإضافة يعمل بصلاحيات Termux؛ استخدم كودًا موثوقًا فقط.\n\nيجب تعريف TOOL_ID وTOOL_NAME وrun(raw, options)."
+            hint = "الصق أي سكربت Python عادي. لا يلزم قالب أو أسماء محددة.\n\nيعمل الكود بصلاحيات Termux؛ استخدم مصادر موثوقة فقط."
             minLines = 12
             textSize = 12f
             typeface = Typeface.MONOSPACE
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
         }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            addView(label("بيانات تظهر في بطاقة الأداة", 13, true))
+            addView(name, top(6))
+            addView(description, top(6))
+            addView(icon, top(6))
+            addView(category, top(6))
+            addView(label("كود Python كما لصقته", 13, true), top(12))
+            addView(code, top(6))
+        }
+        val scroll = ScrollView(this).apply { addView(form) }
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "إضافة أداة يدويًا" else "تعديل الإضافة")
-            .setView(code)
+            .setTitle(if (existing == null) "لصق وإضافة أداة" else "تعديل الإضافة")
+            .setView(scroll)
             .setNegativeButton("إلغاء", null)
-            .setNeutralButton("فحص الكود", null)
+            .setNeutralButton("فحص الصياغة", null)
             .setPositiveButton("حفظ", null).create()
         dialog.setOnShowListener {
             dialog.getButton(-3).setOnClickListener { validatePlugin(code.text.toString()) }
-            dialog.getButton(-1).setOnClickListener { savePlugin(code.text.toString(), existing) { dialog.dismiss() } }
+            dialog.getButton(-1).setOnClickListener {
+                savePlugin(
+                    code.text.toString(), existing,
+                    name.text.toString(), description.text.toString(),
+                    icon.text.toString(), category.text.toString()
+                ) { dialog.dismiss() }
+            }
         }
         dialog.show()
     }
 
     private fun validatePlugin(code: String) {
-        sendCodeToManager("validate", "new_plugin", code) { response ->
-            status.text = if (response.optBoolean("ok")) "اجتاز الكود فحص الصياغة والبيانات الأساسية."
-                else response.optString("message", "فشل الفحص.")
+        sendCodeToManager("validate", "draft_check", code) { response ->
+            status.text = if (response.optBoolean("ok")) "صياغة Python سليمة؛ لا يلزم قالب محدد."
+                else response.optString("message", "فشل فحص الصياغة.")
         }
     }
 
-    private fun savePlugin(code: String, existing: Tool?, done: () -> Unit) {
-        val id = Regex("""TOOL_ID\s*=\s*['"]([a-z][a-z0-9_]{1,39})['"]""").find(code)?.groupValues?.get(1)
-        if (id == null) { status.text = "لم أجد TOOL_ID صالحًا."; return }
-        if (existing != null && id != existing.id) { status.text = "لا يمكن تغيير معرّف الإضافة أثناء التعديل."; return }
-        sendCodeToManager("save", id, code) { response ->
+    private fun savePlugin(
+        code: String, existing: Tool?, name: String, description: String,
+        icon: String, category: String, done: () -> Unit
+    ) {
+        if (code.isBlank()) { status.text = "كود الإضافة فارغ."; return }
+        val id = existing?.id ?: ("manual_" + System.currentTimeMillis().toString())
+        val safeIcon = icon.ifBlank { "🧩" }.take(8)
+        sendCodeToManager(
+            "save", id, code,
+            listOf(name, description, safeIcon, category.ifBlank { "عام" })
+        ) { response ->
             if (response.optBoolean("ok")) {
                 status.text = response.optString("message")
                 done()
@@ -312,18 +376,110 @@ class QuickToolsActivity : Activity() {
         }
     }
 
-    private fun sendCodeToManager(action: String, id: String, code: String, callback: (JSONObject) -> Unit) {
+    private fun sendCodeToManager(
+        action: String, id: String, code: String,
+        extraArgs: List<String> = emptyList(), callback: (JSONObject) -> Unit
+    ) {
         if (!id.matches(Regex("[a-z][a-z0-9_]{1,39}"))) {
             callback(JSONObject().put("ok", false).put("message", "معرّف الأداة غير صالح."))
             return
         }
-        val command = listOf(pythonPath, homePath + "/builtin/tool_manager.py", action, id)
+        val command = listOf(pythonPath, homePath + "/builtin/tool_manager.py", action, id) + extraArgs
         executeWithInput(code.toByteArray(Charsets.UTF_8), command, "إدارة كود الأداة", 30_000L) { result ->
             val parsed = runCatching { JSONObject(result.stdout.trim()) }.getOrNull()
             callback(parsed ?: JSONObject().put("ok", false).put(
                 "message", result.transportError ?: result.stderr.take(250).ifBlank { "تعذر قراءة استجابة مدير الأدوات." }
             ))
         }
+    }
+
+    private fun editMetadata(tool: Tool) {
+        val fields = listOf(
+            EditText(this).apply { hint = "الاسم"; setText(tool.name) },
+            EditText(this).apply { hint = "الوصف"; setText(tool.description); minLines = 2 },
+            EditText(this).apply { hint = "الأيقونة"; setText(tool.icon) },
+            EditText(this).apply { hint = "التصنيف"; setText(tool.category) }
+        )
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            fields.forEach { addView(it, top(6)) }
+        }
+        android.app.AlertDialog.Builder(this).setTitle("بيانات الإضافة")
+            .setView(form)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ") { _, _ ->
+                managerAction("metadata", tool, fields.map { it.text.toString() })
+            }.show()
+    }
+
+    private fun duplicateTool(tool: Tool) {
+        val newId = "copy_" + System.currentTimeMillis().toString()
+        managerAction("duplicate", tool, listOf(newId, tool.name + " - نسخة"))
+    }
+
+    private fun managerAction(
+        action: String, tool: Tool, extraArgs: List<String> = emptyList()
+    ) {
+        val command = listOf(pythonPath, homePath + "/builtin/tool_manager.py", action, tool.id) + extraArgs
+        executeWithInput(ByteArray(0), command, "إدارة الإضافة", 30_000L) { result ->
+            val response = runCatching { JSONObject(result.stdout.trim()) }.getOrNull()
+            val ok = response?.optBoolean("ok", false) == true && result.exitCode == 0
+            status.text = response?.optString("message")
+                ?.takeIf { it.isNotBlank() }
+                ?: result.transportError?.take(250)
+                ?: result.stderr.take(250).ifBlank { if (ok) "اكتملت العملية." else "فشلت العملية." }
+            loadTools()
+            if (action == "delete" && ok) {
+                android.app.AlertDialog.Builder(this)
+                    .setMessage("تم الحذف مع الاحتفاظ بنسخة احتياطية.")
+                    .setNegativeButton("إغلاق", null)
+                    .setPositiveButton("تراجع") { _, _ -> managerAction("restore", tool) }
+                    .show()
+            }
+        }
+    }
+
+    private fun readSource(tool: Tool, callback: (String?) -> Unit) {
+        if (!tool.filename.matches(Regex("[a-z][a-z0-9_]{1,39}\\.py(\\.disabled)?"))) {
+            callback(null)
+            return
+        }
+        val folder = if (tool.source == "builtin") "builtin" else "user"
+        val script = "cat \\"" + home + "/" + folder + "/" + tool.filename + "\\""
+        client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
+            TermuxCommand.TERMUX_HOME, "قراءة كود الأداة", timeoutMs = 15000L)) {
+            callback(if (it.isSuccess) it.stdout else null)
+        }
+    }
+
+    private fun copyCode(code: String) {
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("quick-tool", code))
+        Toast.makeText(this, "تم النسخ", Toast.LENGTH_SHORT).show()
+        status.text = "تم نسخ كود الأداة."
+    }
+
+    private fun copyResult(value: String, label: String) {
+        if (value.isEmpty()) return
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("quick-tool-result", value))
+        Toast.makeText(this, "تم النسخ", Toast.LENGTH_SHORT).show()
+        status.text = "تم نسخ " + label + " كاملًا."
+    }
+
+    private fun clipboardText(): String {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        if (!clipboard.hasPrimaryClip()) return ""
+        return runCatching {
+            clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        }.getOrDefault("")
+    }
+
+    private fun shareCode(tool: Tool, code: String) {
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/x-python"
+            putExtra(Intent.EXTRA_SUBJECT, tool.name)
+            putExtra(Intent.EXTRA_TEXT, code)
+        }, "مشاركة كود الأداة"))
     }
 
     private fun executeWithInput(
