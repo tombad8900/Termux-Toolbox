@@ -42,6 +42,11 @@ def main():
     assert '"127.0.0.1"' in socket_source and "MessageDigest.isEqual" in socket_source
     assert "content read" not in activity_source and "content write" not in activity_source
     assert "QuickToolsBundleProvider" not in manifest_source
+    assert "INSTALL_VERSION = 5" in activity_source
+    assert "ACTION_OPEN_DOCUMENT" in activity_source
+    assert "copyResult(lastOutput" in activity_source
+    assert "setOnLongClickListener" in activity_source
+    assert "TOOL_ID is not required" in (ASSETS / "quicktools.py").read_text(encoding="utf-8")
     for name, digest in manifest["files"].items():
         assert hashlib.sha256((ASSETS / name).read_bytes()).hexdigest() == digest, name
 
