@@ -7,22 +7,33 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.util.Base64
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 import java.util.concurrent.atomic.AtomicBoolean
 
 class QuickToolsActivity : Activity() {
-    private data class Tool(val id: String, val name: String, val description: String,
-                            val source: String, val filename: String)
+    private data class Tool(
+        val id: String, val name: String, val description: String,
+        val source: String, val filename: String,
+        val icon: String = "🧩", val category: String = "عام"
+    )
+    private data class SelectedInputFile(val uri: Uri, val name: String, val size: Long?)
     private lateinit var client: TermuxCommandClient
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
@@ -32,12 +43,19 @@ class QuickToolsActivity : Activity() {
     private lateinit var target: Spinner
     private lateinit var runButton: Button
     private lateinit var saveButton: Button
+    private lateinit var copyAllButton: Button
+    private lateinit var copySummaryButton: Button
+    private lateinit var filesInfo: TextView
+    private lateinit var progress: ProgressBar
     private val tools = mutableListOf<Tool>()
+    private val selectedFiles = mutableListOf<SelectedInputFile>()
     private var activeTool: Tool? = null
     private var lastOutput = ""
+    private var lastSummary = ""
     private val activeTransfers = java.util.concurrent.ConcurrentHashMap.newKeySet<QuickToolsSocketTransfer>()
     private val busy = AtomicBoolean(false)
     private val requestSave = 721
+    private val requestPickFiles = 722
     private val home = "\$HOME/.local/share/termux-toolbox/quick-tools/tools"
     private val homePath = TermuxCommand.TERMUX_HOME + "/.local/share/termux-toolbox/quick-tools/tools"
     private val pythonPath = TermuxCommand.TERMUX_PREFIX + "/bin/python"
@@ -89,7 +107,11 @@ class QuickToolsActivity : Activity() {
                 listOf("كل الأدوات", "IPTV", "الروابط", "تحويل الصيغ", "القوائم", "إضافاتي"))
         }
         root.addView(groups, top(6))
-        root.addView(actionButton("إضافة أداة يدويًا") { editor(null, "") }, top(10))
+        root.addView(actionButton("لصق وإضافة") {
+            val pasted = clipboardText()
+            editor(null, pasted)
+        }, top(10))
+        root.addView(label("اضغط لفتح الأداة، أو اضغط مطولًا لإدارتها.", 12, false), top(5))
         val cards = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
         root.addView(cards, top(10))
         fun render() {
@@ -122,11 +144,13 @@ class QuickToolsActivity : Activity() {
                     setBackgroundColor(0xFFFFFFFF.toInt())
                 }
                 val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                line.addView(label(tool.name, 17, true), LinearLayout.LayoutParams(0, -2, 1f))
+                line.addView(label(tool.icon + "  " + tool.name, 16, true), LinearLayout.LayoutParams(0, -2, 1f))
                 line.addView(label(if (tool.source == "builtin") "أصلية" else if (tool.filename.endsWith(".disabled")) "معطّلة" else "إضافتي", 11, true))
                 card.addView(line)
                 card.addView(label(tool.description.ifBlank { tool.id }, 12, false), top(5))
+                card.addView(label(tool.category, 11, true), top(4))
                 card.setOnClickListener { toolPage(tool) }
+                card.setOnLongClickListener { manageMenu(tool); true }
                 val params = GridLayout.LayoutParams(
                     GridLayout.spec(index / 2, 1f),
                     GridLayout.spec(index % 2, 1f)
@@ -152,6 +176,7 @@ class QuickToolsActivity : Activity() {
 
     private fun toolPage(tool: Tool) {
         activeTool = tool
+        selectedFiles.clear()
         root.removeAllViews()
         root.addView(actionButton("رجوع إلى الأدوات") { library() })
         root.addView(label(tool.name, 23, true), top(12))
@@ -186,18 +211,39 @@ class QuickToolsActivity : Activity() {
             setBackgroundColor(0xFFFFFFFF.toInt())
         }
         root.addView(input, LinearLayout.LayoutParams(-1, dp(180)).apply { topMargin = dp(6) })
+        val fileActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fileActions.addView(actionButton("📎 اختيار ملف") { pickFiles() }, LinearLayout.LayoutParams(0, -2, 1f))
+        fileActions.addView(actionButton("إزالة الملفات") {
+            selectedFiles.clear()
+            renderSelectedFiles()
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
+        root.addView(fileActions, top(6))
+        filesInfo = label("لم يتم اختيار ملفات.", 12, false)
+        root.addView(filesInfo, top(4))
+        renderSelectedFiles()
         runButton = actionButton("تشغيل الأداة") { runTool() }
         runButton.isEnabled = !tool.filename.endsWith(".disabled")
         root.addView(runButton, top(10))
+        progress = ProgressBar(this).apply { isIndeterminate = true; visibility = View.GONE }
+        root.addView(progress, top(5))
         if (tool.filename.endsWith(".disabled")) {
             root.addView(label("هذه الإضافة معطّلة. فعّلها من قائمة الإدارة قبل التشغيل.", 12, false), top(5))
         }
-        saveButton = actionButton("حفظ النتيجة في ملف") { saveResult() }.apply { isEnabled = false }
-        root.addView(saveButton, top(5))
         root.addView(label("النتيجة", 14, true), top(16))
+        val resultActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        copyAllButton = actionButton("نسخ كل المخرجات") { copyResult(lastOutput, "المخرجات") }
+        copyAllButton.isEnabled = false
+        resultActions.addView(copyAllButton, LinearLayout.LayoutParams(0, -2, 1f))
+        copySummaryButton = actionButton("نسخ الملخص") { copyResult(lastSummary, "الملخص") }
+        copySummaryButton.isEnabled = false
+        resultActions.addView(copySummaryButton, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
+        saveButton = actionButton("حفظ في ملف") { saveResult() }.apply { isEnabled = false }
+        resultActions.addView(saveButton, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
+        root.addView(resultActions, top(6))
         output = label("ستظهر النتيجة هنا", 13, false).apply {
             typeface = Typeface.MONOSPACE
             textDirection = View.TEXT_DIRECTION_LTR
+            setTextIsSelectable(true)
             setTextIsSelectable(true)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(0xFFFFFFFF.toInt())
