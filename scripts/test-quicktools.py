@@ -48,7 +48,9 @@ def main():
     assert "offerMissingModule" in activity_source and '"-m", "pip", "install"' in activity_source
     assert "copyResult(lastOutput" in activity_source
     assert "setOnLongClickListener" in activity_source
-    assert "TOOL_ID is not required" in (ASSETS / "quicktools.py").read_text(encoding="utf-8")
+    runner_source = (ASSETS / "quicktools.py").read_text(encoding="utf-8")
+    assert "TOOL_ID is not required" in runner_source
+    assert "expects_path_input" in runner_source and "path_mode" in runner_source
     for name, digest in manifest["files"].items():
         assert hashlib.sha256((ASSETS / name).read_bytes()).hexdigest() == digest, name
 
@@ -192,6 +194,30 @@ print(source.read_text(encoding="utf-8"))
         assert file_result["ok"] and "ملف تجريبي" in file_result["output"]
         temporary_path = Path(file_result["output"].splitlines()[0])
         assert not temporary_path.exists()
+
+        # Legacy run() tools that inspect filesystem paths receive temporary file paths.
+        legacy_path_script = """import os
+def run(raw, options):
+    return {"ok": os.path.exists(raw), "summary": "path", "output": raw}
+"""
+        assert manage("save", "legacy_path_tool", legacy_path_script).returncode == 0
+        legacy_path_result = run(["--tool", "legacy_path_tool"], file_payload, env=env)
+        assert legacy_path_result["ok"] and Path(legacy_path_result["output"]).is_absolute()
+        assert not Path(legacy_path_result["output"]).exists()
+
+        multiple_payload = json.dumps({
+            "__quicktools_payload__": 1,
+            "text": "",
+            "files": [
+                {"name": "first.txt", "data": __import__("base64").b64encode(b"first").decode("ascii")},
+                {"name": "second.txt", "data": __import__("base64").b64encode(b"second").decode("ascii")}
+            ]
+        })
+        multiple_path_result = run(["--tool", "legacy_path_tool"], multiple_payload, env=env)
+        reported_paths = [line for line in multiple_path_result["output"].splitlines() if line.startswith("/")]
+        assert multiple_path_result["ok"] and len(reported_paths) == 2
+        assert all(not Path(item).exists() for item in reported_paths)
+
         assert (Path(user_dir) / "raw_counter.json").is_file()
         assert path.exists()
         revised = valid_plugin.replace("Manual Sample", "Manual Sample V2")
@@ -234,6 +260,7 @@ print(source.read_text(encoding="utf-8"))
     print("QUICKTOOLS_FILE_100K_INPUT_OK")
     print("QUICKTOOLS_RUN_FUNCTION_WITHOUT_TEMPLATE_OK")
     print("QUICKTOOLS_FILE_ARGUMENT_AND_TEMP_CLEANUP_OK")
+    print("QUICKTOOLS_LEGACY_PATH_ADAPTER_OK")
     print("QUICKTOOLS_MISSING_MODULE_DETECTION_OK")
 
 if __name__ == "__main__":
