@@ -155,6 +155,17 @@ def find_missing_module(error_text):
     match = re.search(r"""No module named ['"]([^'"]+)['"]""", error_text or "")
     return match.group(1) if match else None
 
+def find_platform_dependency_blocker(error_text):
+    """Recognize browser drivers that pip cannot provide on this Android runtime."""
+    text = (error_text or "").lower().replace("\\\\", "/")
+    if "playwright/driver/node" in text or ("playwright" in text and "driver/node" in text):
+        return (
+            "هذا السكربت يحتاج مشغل Playwright الداخلي (Node.js)، لكنه غير موجود في بيئة Termux الحالية. "
+            "تثبيت مكتبة Playwright عبر pip لا يوفّر هذا المشغل على Android؛ "
+            "يلزم استخدام متصفح/مشغل متوافق مع Android أو خدمة متصفح خارجية."
+        )
+    return None
+
 def uses_argument_files(tree):
     if tree is None:
         return False
@@ -469,6 +480,11 @@ def execute_tool(tool, args, raw_bytes):
             if missing:
                 response["missing_module"] = missing
                 response["summary"] = "مكتبة Python غير مثبتة: " + missing
+            blocker = find_platform_dependency_blocker(stderr)
+            if blocker:
+                response["ok"] = False
+                response["compatibility_blocker"] = "playwright_driver_node"
+                response["summary"] = blocker
             if adaptation_note:
                 response["adaptation"] = adaptation_note
             return response
