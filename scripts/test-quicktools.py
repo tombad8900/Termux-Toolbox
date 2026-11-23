@@ -58,6 +58,10 @@ def main():
     assert "adapt_script_source" in runner_source
     assert "QUICKTOOLS_INPUT_URL" in runner_source
     assert "wrapper_path.write_text" in runner_source
+    assert runner_module.find_platform_dependency_blocker(
+        "FileNotFoundError: /data/data/com.termux/files/usr/lib/python3.14/site-packages/playwright/driver/node"
+    )
+    assert runner_module.find_platform_dependency_blocker("ordinary missing file") is None
     runner_spec = importlib.util.spec_from_file_location("quicktools_adapter_test", RUNNER)
     runner_module = importlib.util.module_from_spec(runner_spec)
     runner_spec.loader.exec_module(runner_module)
