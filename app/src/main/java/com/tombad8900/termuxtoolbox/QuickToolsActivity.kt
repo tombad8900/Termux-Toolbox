@@ -877,6 +877,8 @@ class QuickToolsActivity : Activity() {
             copySummaryButton.isEnabled = lastSummary.isNotEmpty()
             val success = result.optBoolean("ok", false)
             if (!success) status.text = "لم تكتمل الأداة: " + lastSummary
+            val adaptation = result.optString("adaptation").trim()
+            if (success && adaptation.isNotEmpty()) status.text = lastSummary + "\\n" + adaptation
             val missingModule = result.optString("missing_module").trim()
             if (missingModule.isNotEmpty()) offerMissingModule(missingModule)
             return success
