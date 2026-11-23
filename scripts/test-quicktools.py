@@ -29,7 +29,7 @@ def load_plugin(filename):
 
 def main():
     manifest = json.loads((ASSETS / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == 4
+    assert manifest["version"] == 5
     assert set(manifest["files"]) == EXPECTED - {"manifest.json"}
     archive_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsBundleArchive.kt").read_text(encoding="utf-8")
     installer_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsInstaller.kt").read_text(encoding="utf-8")
@@ -37,7 +37,7 @@ def main():
     activity_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsActivity.kt").read_text(encoding="utf-8")
     manifest_source = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
     assert "quicktools/tool_manager.py" in archive_source
-    assert 'manifest.get("version") != 4' in installer_source
+    assert 'manifest.get("version") != 5' in installer_source
     assert "QuickToolsSocketTransfer" in installer_source and "QuickToolsSocketTransfer" in activity_source
     assert '"127.0.0.1"' in socket_source and "MessageDigest.isEqual" in socket_source
     assert "content read" not in activity_source and "content write" not in activity_source
@@ -123,6 +123,37 @@ def run(raw, options):
         saved = manage("save", "manual_sample", valid_plugin)
         assert saved.returncode == 0 and json.loads(saved.stdout)["ok"]
         path = Path(user_dir) / "manual_sample.py"
+        assert path.read_text(encoding="utf-8") == valid_plugin
+
+        # Ordinary scripts require no TOOL_ID, TOOL_NAME, or run() wrapper.
+        plain_script = """import re
+from collections import Counter
+
+text = input("الصق النص: ")
+words = re.findall(r"\\S+", text)
+print("عدد الكلمات:", len(words))
+print(Counter(w.casefold() for w in words).most_common(10))
+"""
+        raw_saved = manage("save", "raw_counter", plain_script)
+        assert raw_saved.returncode == 0 and json.loads(raw_saved.stdout)["ok"]
+        assert (Path(user_dir) / "raw_counter.py").read_text(encoding="utf-8") == plain_script
+        raw_result = run(["--tool", "raw_counter"], "one two one three\n", env=env)
+        assert raw_result["ok"] and "عدد الكلمات: 4" in raw_result["output"]
+        assert "('one', 2)" in raw_result["output"]
+
+        # File-oriented ordinary scripts receive temporary paths in argv; the temp file is removed afterwards.
+        file_script = """import sys
+from pathlib import Path
+print(Path(sys.argv[1]).read_text(encoding="utf-8"))
+"""
+        assert manage("save", "path_reader", file_script).returncode == 0
+        file_payload = json.dumps({
+            "__quicktools_payload__": 1,
+            "text": "",
+            "files": [{"name": "sample.txt", "data": __import__("base64").b64encode("ملف تجريبي".encode("utf-8")).decode("ascii")}]
+        }, ensure_ascii=False)
+        file_result = run(["--tool", "path_reader"], file_payload, env=env)
+        assert file_result["ok"] and "ملف تجريبي" in file_result["output"]
         assert path.exists()
         revised = valid_plugin.replace("Manual Sample", "Manual Sample V2")
         replaced = manage("save", "manual_sample", revised)
