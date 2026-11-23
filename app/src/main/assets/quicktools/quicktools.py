@@ -256,18 +256,18 @@ def adapt_script_source(source, input_text):
     if not replacements:
         network_calls = []
         for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or not node.args:
+            if not isinstance(node, ast.Call):
                 continue
             function_name = dotted_name(node.func).lower()
             if not any(function_name.endswith(name) for name in (
                 ".get", ".post", ".head", ".request", ".urlopen", ".urlretrieve",
-                ".goto", ".open"
+                ".goto", ".open", "urlopen", "urlretrieve"
             )):
                 continue
-            first = node.args[0]
+            first = node.args[0] if node.args else None
             if function_name.endswith(".request") and len(node.args) > 1:
                 first = node.args[1]
-            if not isinstance(first, ast.Constant):
+            if not isinstance(first, ast.Constant) or not re.match(r"^https?://", str(first.value), re.I):
                 first = next((item.value for item in node.keywords
                               if item.arg in ("url", "url_or_request") and isinstance(item.value, ast.Constant)), first)
             if isinstance(first, ast.Constant) and isinstance(first.value, str) and re.match(r"^https?://", first.value, re.I):
@@ -296,7 +296,7 @@ def adapt_script_source(source, input_text):
         if url_name.search(normalized):
             argv = [argument, external_url] if argument.startswith("-") else [external_url]
             break
-    if not argv and not replacements:
+    if not argv:
         reads_argv_one = any(
             isinstance(node, ast.Subscript) and (
                 (isinstance(node.value, ast.Attribute) and isinstance(node.value.value, ast.Name)
