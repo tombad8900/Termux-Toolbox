@@ -141,6 +141,14 @@ print(Counter(w.casefold() for w in words).most_common(10))
         assert raw_result["ok"] and "عدد الكلمات: 4" in raw_result["output"]
         assert "('one', 2)" in raw_result["output"]
 
+        # Optional run() functions are adapted even without any TOOL_ID metadata.
+        one_arg_script = """def run(text):
+    return text.upper()
+"""
+        assert manage("save", "one_arg_tool", one_arg_script).returncode == 0
+        one_arg_result = run(["--tool", "one_arg_tool"], "hello", env=env)
+        assert one_arg_result["ok"] and "HELLO" in one_arg_result["output"]
+
         # File-oriented ordinary scripts receive temporary paths in argv; the temp file is removed afterwards.
         file_script = """import sys
 from pathlib import Path
