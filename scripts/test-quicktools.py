@@ -57,6 +57,7 @@ def main():
     assert "TOOL_ID is not required" in runner_source
     assert "adapt_script_source" in runner_source
     assert "QUICKTOOLS_INPUT_URL" in runner_source
+    assert "wrapper_path.write_text" in runner_source
     runner_spec = importlib.util.spec_from_file_location("quicktools_adapter_test", RUNNER)
     runner_module = importlib.util.module_from_spec(runner_spec)
     runner_spec.loader.exec_module(runner_module)
@@ -66,6 +67,11 @@ def main():
     )
     assert "https://new.example/watch/123" in adapted_code
     assert adapted_args == [] and adaptation_note
+    stdin_code = "value = input()\\nprint(value)\\n"
+    _, stdin_args, stdin_note = runner_module.adapt_script_source(
+        stdin_code, "https://new.example/watch/stdin"
+    )
+    assert stdin_args == [] and "stdin/input()" in stdin_note
     argparse_code = (
         "import argparse\nparser = argparse.ArgumentParser()\n"
         "parser.add_argument('--page-url', required=True)\n"
