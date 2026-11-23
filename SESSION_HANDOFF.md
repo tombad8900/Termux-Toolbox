@@ -177,3 +177,15 @@
 - استدعاء الأدوات ومدير الإضافات يستخدم مسار مفسّر Python الكامل في Termux مع argv منفصل؛ لا توجد أوامر shell لتحميل بيانات المستخدم.
 - خادم socket يقبل رمز الجلسة العشوائي فقط، مع حد لمحاولات المصادقة وtimeout، ولا يستمع خارج loopback.
 - اختبارات المحاكاة المحلية لعميل النقل وInstaller التجريبي نجحت بعد فحص مسار builtin؛ **لم يُجر Gradle أو اختبار الهاتف بعد**.
+
+
+## 2026-11-23 — Quick Tools v5: إضافة Python حرة + ملف + نسخ المخرجات
+- Branch: `feature/quick-tools-20261123`.
+- الحزمة الآن version 5 متزامنة بين `manifest.json` و`QuickToolsInstaller.kt` و`QuickToolsActivity.INSTALL_VERSION`. فُعل فحص installed_version عند فتح الشاشة لتثبيت bundle v5 تلقائيًا مع استبدال builtin فقط والحفاظ على user.
+- مدير الإضافات لا يشترط قالبًا: يحفظ المصدر Python دون تعديل بعد AST syntax validation فقط، ويستنتج metadata أوليًا من constants/docstring، ويخزن الاسم والوصف والأيقونة والتصنيف في sidecar JSON. يستطيع المستخدم تعديل البيانات من الواجهة.
+- Runner يختار تلقائيًا: top-level `run()` كمدخل اختياري (يدعم 0 أو 1 أو 2 positional args)، وإلا يشغل السكربت العادي بstdin/stdout/stderr capture. `input()` و`sys.stdin` يصل إليهما نص الإدخال. الإضافات القديمة ذات `TOOL_ID/run(raw, options)` تبقى مدعومة.
+- ملفات Android تُختار من SAF مع دعم multi-select؛ تُقرأ خارج UI thread، وتُحوّل UTF-8/UTF-16 BOM/Windows-1256 ثم تُرسل داخل envelope مشفّر Base64 عبر socket. حد الملف/الإجمالي 22 MiB، حتى 20 ملفًا. لا يُمرر المحتوى عبر RUN_COMMAND arguments ولا يُكتب في shared storage.
+- Runner يضمّن الملف النصي في input للبرامج النصية/الأدوات القديمة، وينشئ temporary files داخل Termux للسكربتات التي تستخدم `sys.argv`/argparse دون `input()`, ثم `TemporaryDirectory` ينظفها بعد انتهاء التشغيل. الملفات الأصلية لا تتغير.
+- الواجهة أضافت إدارة بالضغط المطول، metadata editor، paste-and-add، replace from clipboard، copy/share/duplicate/enable/disable/restore/delete + undo prompt. النسخ الكامل والملخص، النص قابل للتحديد، والحفظ يستخدم lastOutput غير المقتطع.
+- الاختبارات أضيفت إلى `scripts/test-quicktools.py` لتجربة السكربت المعياري الذي يستعمل `input()` و`print()` دون أي wrapper، و`run(text)` دون TOOL_ID، ومسار sys.argv مع اختبار cleanup، مع استمرار الاختبار القديم.
+- **العمل غير متحقق على Termux بعد:** يجب تشغيل py_compile واختبار Quick Tools أولًا. عند نجاحهما يتم Gradle assembleDebug؛ ثم اختبار التثبيت والترقية v5، والإضافة الحرة القديمة والجديدة، وملف 100k سطر، والنسخ الكامل على الجهاز. لا تعلن سلامة البناء أو تجربة الجهاز قبل نتيجة فعلية.
