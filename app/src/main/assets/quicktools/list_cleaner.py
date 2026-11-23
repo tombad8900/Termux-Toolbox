@@ -2,6 +2,7 @@
 TOOL_ID = "list_cleaner"
 TOOL_NAME = "منظف القوائم"
 TOOL_DESCRIPTION = "إزالة الفراغات والتكرار من القوائم"
+TOOL_SETTINGS = []
 
 def run(raw, options):
     lines = raw.splitlines()
