@@ -207,3 +207,9 @@
 ### Legacy path-aware run adapter
 - The runner statically detects path APIs in legacy `run()` tools (`os.path.exists/isfile/isdir/getsize/stat`, pathlib path methods, or `open(raw/path/text/...)`). With uploads, it supplies the temporary file path as `raw`; multiple files are processed one by one and their outputs are grouped. Text-oriented legacy tools still receive combined text.
 - Added tests for single and multiple uploaded files through a legacy path-aware `run(raw, options)` and verifies all temporary file paths disappear after each execution.
+
+
+## Quick Tools — Per-plugin settings v6
+- Current direction: optional per-plugin schema (TOOL_SETTINGS for packaged plugins; sidecar settings JSON for user plugins), dynamic UI, independent persisted values, and settings passed through the authenticated stdin payload.
+- Legacy run(raw, options) receives options["settings"]; standalone scripts can read TERMUX_TOOLBOX_SETTINGS. Existing scripts without a schema remain unchanged.
+- Current bundle target version: 6. Verify manifest hashes, tests, installer version and Activity INSTALL_VERSION before building.
