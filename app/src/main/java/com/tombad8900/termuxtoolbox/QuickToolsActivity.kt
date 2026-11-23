@@ -773,7 +773,7 @@ class QuickToolsActivity : Activity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivityForResult(intent, requestPickFiles)
     }
@@ -786,9 +786,6 @@ class QuickToolsActivity : Activity() {
         } else data?.data?.let { uris.add(it) }
         for (uri in uris) {
             if (selectedFiles.any { it.uri == uri }) continue
-            try {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Exception) { }
             var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file.txt"
             var size: Long? = null
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
