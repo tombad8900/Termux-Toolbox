@@ -720,7 +720,6 @@ class QuickToolsActivity : Activity() {
                         return@runOnUiThread
                     }
                     status.text = "جارٍ تنفيذ " + tool.name + "..."
-                    input.setText("")
                     executeWithInput(payload, command, "تشغيل " + tool.name, 600_000L) { result ->
                         when {
                             result.transportError != null -> {
@@ -918,12 +917,15 @@ class QuickToolsActivity : Activity() {
                 if (!packageName.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,99}"))) {
                     status.text = "اسم حزمة pip غير صالح."
                 } else {
-                    status.text = "جارٍ تثبيت " + packageName + "..."
                     val toolId = activeTool?.id
                     if (toolId == null || !toolId.matches(Regex("[a-z][a-z0-9_]{1,39}"))) {
                         status.text = "تعذر تحديد الإضافة صاحبة المكتبة."
                         return@setPositiveButton
                     }
+                    if (!busy.compareAndSet(false, true)) return@setPositiveButton
+                    runButton.isEnabled = false
+                    progress.visibility = View.VISIBLE
+                    status.text = "جارٍ تثبيت " + packageName + "..."
                     executeWithInput(
                         ByteArray(0),
                         listOf(pythonPath, "-m", "pip", "install", "--disable-pip-version-check",
@@ -931,14 +933,16 @@ class QuickToolsActivity : Activity() {
                         "تثبيت مكتبة Python للإضافة",
                         300_000L
                     ) { result ->
-                        if (result.transportError == null && result.exitCode == 0) {
+                        val installed = result.transportError == null && result.exitCode == 0
+                        if (installed) {
                             status.text = "تم تجهيز " + packageName + " للإضافة. جارٍ إعادة التشغيل..."
                             Toast.makeText(this, "تم التثبيت وإعادة الفحص", Toast.LENGTH_SHORT).show()
-                            runTool()
                         } else {
                             status.text = "تعذر تثبيت المكتبة: " +
                                 (result.stderr.ifBlank { result.stdout }.ifBlank { result.transportError ?: "تحقق من اتصال الإنترنت وpip." }).take(240)
                         }
+                        finishRun()
+                        if (installed) runTool()
                     }
                 }
             }
