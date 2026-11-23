@@ -41,7 +41,7 @@ def main():
     activity_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsActivity.kt").read_text(encoding="utf-8")
     manifest_source = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
     assert "quicktools/tool_manager.py" in archive_source
-    assert 'manifest.get("version") != 5' in installer_source
+    assert 'manifest.get("version") != 6' in installer_source
     assert "QuickToolsSocketTransfer" in installer_source and "QuickToolsSocketTransfer" in activity_source
     assert '"127.0.0.1"' in socket_source and "MessageDigest.isEqual" in socket_source
     assert "content read" not in activity_source and "content write" not in activity_source
