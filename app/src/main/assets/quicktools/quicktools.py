@@ -144,18 +144,17 @@ def uses_argument_files(tree):
         isinstance(node, ast.Attribute) and node.attr == "argv" and
         isinstance(node.value, ast.Name) and node.value.id == "sys"
         for node in ast.walk(tree)
+    ) or any(
+        isinstance(node, ast.ImportFrom) and node.module == "sys"
+        and any(alias.name == "argv" for alias in node.names)
+        for node in ast.walk(tree)
     )
-    reads_stdin = any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "input"
-                      for node in ast.walk(tree))
-    reads_sys_stdin = any(isinstance(node, ast.Attribute) and node.attr == "stdin" and
-                          isinstance(node.value, ast.Name) and node.value.id == "sys"
-                          for node in ast.walk(tree))
     imports_argparse = any(
         isinstance(node, ast.Import) and any(alias.name == "argparse" for alias in node.names)
         or isinstance(node, ast.ImportFrom) and node.module == "argparse"
         for node in ast.walk(tree)
     )
-    return (reads_argv or imports_argparse) and not (reads_stdin or reads_sys_stdin)
+    return reads_argv or imports_argparse
 
 def load_legacy(path):
     name = "quicktool_user_" + path.stem
