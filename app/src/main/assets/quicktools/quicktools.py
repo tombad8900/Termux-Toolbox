@@ -195,19 +195,24 @@ def execute_tool(tool, args, raw_bytes):
             options["input_files"] = temp_paths
             options["input_file_names"] = [name for name, _ in files]
             captured_out, captured_err = io.StringIO(), io.StringIO()
-            with contextlib.redirect_stdout(captured_out), contextlib.redirect_stderr(captured_err):
-                signature = inspect.signature(module.run)
-                parameters = list(signature.parameters.values())
-                positional = [item for item in parameters if item.kind in (
-                    inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD
-                )]
-                has_varargs = any(item.kind == inspect.Parameter.VAR_POSITIONAL for item in parameters)
-                if has_varargs or len(positional) >= 2:
-                    result = module.run(combined, options)
-                elif len(positional) == 1:
-                    result = module.run(combined)
-                else:
-                    result = module.run()
+            previous_stdin = sys.stdin
+            try:
+                sys.stdin = io.StringIO(combined)
+                with contextlib.redirect_stdout(captured_out), contextlib.redirect_stderr(captured_err):
+                    signature = inspect.signature(module.run)
+                    parameters = list(signature.parameters.values())
+                    positional = [item for item in parameters if item.kind in (
+                        inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD
+                    )]
+                    has_varargs = any(item.kind == inspect.Parameter.VAR_POSITIONAL for item in parameters)
+                    if has_varargs or len(positional) >= 2:
+                        result = module.run(combined, options)
+                    elif len(positional) == 1:
+                        result = module.run(combined)
+                    else:
+                        result = module.run()
+            finally:
+                sys.stdin = previous_stdin
             printed = captured_out.getvalue()
             errors = captured_err.getvalue()
             if isinstance(result, dict) and "output" in result:
