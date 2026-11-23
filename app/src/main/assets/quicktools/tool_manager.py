@@ -92,7 +92,8 @@ def backup(path, tool_id=None):
         BACKUPS.mkdir(parents=True, exist_ok=True, mode=0o700)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         suffix = str(time.time_ns())[-8:]
-        target = BACKUPS / ((tool_id or path.stem) + "-" + stamp + "-" + suffix + path.suffix)
+        extension = ".py" if path.name.endswith(".py.disabled") else path.suffix
+        target = BACKUPS / ((tool_id or path.stem) + "-" + stamp + "-" + suffix + extension)
         shutil.copy2(path, target)
         os.chmod(target, 0o600)
         return target
