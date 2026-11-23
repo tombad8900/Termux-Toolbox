@@ -67,7 +67,7 @@ def main():
     )
     assert "https://new.example/watch/123" in adapted_code
     assert adapted_args == [] and adaptation_note
-    stdin_code = "value = input()\\nprint(value)\\n"
+    stdin_code = "value = input()\nprint(value)\n"
     _, stdin_args, stdin_note = runner_module.adapt_script_source(
         stdin_code, "https://new.example/watch/stdin"
     )
