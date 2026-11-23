@@ -189,3 +189,9 @@
 - الواجهة أضافت إدارة بالضغط المطول، metadata editor، paste-and-add، replace from clipboard، copy/share/duplicate/enable/disable/restore/delete + undo prompt. النسخ الكامل والملخص، النص قابل للتحديد، والحفظ يستخدم lastOutput غير المقتطع.
 - الاختبارات أضيفت إلى `scripts/test-quicktools.py` لتجربة السكربت المعياري الذي يستعمل `input()` و`print()` دون أي wrapper، و`run(text)` دون TOOL_ID، ومسار sys.argv مع اختبار cleanup، مع استمرار الاختبار القديم.
 - **العمل غير متحقق على Termux بعد:** يجب تشغيل py_compile واختبار Quick Tools أولًا. عند نجاحهما يتم Gradle assembleDebug؛ ثم اختبار التثبيت والترقية v5، والإضافة الحرة القديمة والجديدة، وملف 100k سطر، والنسخ الكامل على الجهاز. لا تعلن سلامة البناء أو تجربة الجهاز قبل نتيجة فعلية.
+
+
+### Missing Python dependency handling
+- `quicktools.py` extracts missing module names from `ModuleNotFoundError` for standalone scripts and run adapters, exposing `missing_module` in the JSON result.
+- UI prompts the user to install using pip; package field defaults to the import root but is editable to handle distribution/import-name differences. Installation is user-approved, through loopback socket and separated argv; no shell interpolation.
+- Test suite includes a deliberately missing module and static UI assertion. Still pending Termux py_compile/test/build/device checks.
