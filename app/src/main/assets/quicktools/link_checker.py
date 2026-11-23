@@ -8,6 +8,12 @@ from urllib.parse import urlsplit, urlunsplit
 TOOL_ID = "link_checker"
 TOOL_NAME = "فاحص الروابط"
 TOOL_DESCRIPTION = "فحص الروابط واكتشاف غير المتاح منها"
+TOOL_SETTINGS = [
+ {"key":"mode","label":"وضع الفحص","type":"choice","options":["عينة سريعة","فحص كامل"],"values":["sample","full"],"default":"sample"},
+ {"key":"sample_size","label":"عدد الروابط في العينة","type":"number","default":50,"min":1,"max":500},
+ {"key":"threads","label":"الاتصالات المتزامنة","type":"number","default":20,"min":1,"max":20},
+ {"key":"timeout","label":"مهلة الاتصال بالثواني","type":"number","default":8,"min":1,"max":60}
+]
 
 def mask_url(value):
     try:
@@ -45,10 +51,11 @@ def run(raw, options):
     if not urls:
         raise ValueError("لم أجد روابط HTTP أو HTTPS")
     total = len(urls)
-    selected = urls if options.get("mode") == "full" else urls[:max(1, min(int(options.get("sample_size", 50)), 500))]
+    settings = options.get("settings", {})
+    selected = urls if settings.get("mode", "sample") == "full" else urls[:max(1, min(int(settings.get("sample_size", 50)), 500))]
     results = [None] * len(selected)
-    workers = max(1, min(int(options.get("threads", 20)), 20))
-    timeout = max(1, min(int(options.get("timeout", 8)), 60))
+    workers = max(1, min(int(settings.get("threads", 20)), 20))
+    timeout = max(1, min(int(settings.get("timeout", 8)), 60))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         jobs = {pool.submit(check, url, timeout): index for index, url in enumerate(selected)}
         for future in as_completed(jobs):
