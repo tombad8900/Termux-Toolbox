@@ -123,7 +123,7 @@ def install():
             raise ValueError("Unexpected bundle contents")
         manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
         files = manifest.get("files")
-        if manifest.get("version") != 4 or not isinstance(files, dict) or not files:
+        if manifest.get("version") != 5 or not isinstance(files, dict) or not files:
             raise ValueError("Bundle manifest mismatch")
         if set(names) != set(files) | {"manifest.json"}:
             raise ValueError("Bundle file list mismatch")
