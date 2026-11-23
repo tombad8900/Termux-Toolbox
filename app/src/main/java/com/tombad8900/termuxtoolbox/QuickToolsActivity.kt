@@ -48,7 +48,7 @@ class QuickToolsActivity : Activity() {
     private lateinit var saveButton: Button
     private lateinit var copyAllButton: Button
     private lateinit var copySummaryButton: Button
-    private lateinit var filesInfo: TextView
+    private lateinit var filesContainer: LinearLayout
     private lateinit var progress: ProgressBar
     private val tools = mutableListOf<Tool>()
     private val selectedFiles = mutableListOf<SelectedInputFile>()
@@ -226,8 +226,8 @@ class QuickToolsActivity : Activity() {
             renderSelectedFiles()
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
         root.addView(fileActions, top(6))
-        filesInfo = label("لم يتم اختيار ملفات.", 12, false)
-        root.addView(filesInfo, top(4))
+        filesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(filesContainer, top(4))
         renderSelectedFiles()
         runButton = actionButton("تشغيل الأداة") { runTool() }
         runButton.isEnabled = !tool.filename.endsWith(".disabled")
@@ -622,15 +622,18 @@ class QuickToolsActivity : Activity() {
                 var totalFileBytes = 0L
                 for (selected in fileSnapshot) {
                     val raw = readUriBytes(selected.uri, MAX_UPLOAD_BYTES)
-                    val decoded = decodeTextFile(raw)
+                    val decoded = try { decodeTextFile(raw) } finally { raw.fill(0) }
                     val normalized = decoded.toByteArray(Charsets.UTF_8)
                     totalFileBytes += normalized.size
                     if (totalFileBytes > MAX_UPLOAD_BYTES) {
+                        normalized.fill(0)
                         throw IOException("إجمالي حجم الملفات يتجاوز 22 ميجابايت.")
                     }
+                    val encoded = Base64.encodeToString(normalized, Base64.NO_WRAP)
+                    normalized.fill(0)
                     fileArray.put(JSONObject()
                         .put("name", selected.name)
-                        .put("data", Base64.encodeToString(normalized, Base64.NO_WRAP)))
+                        .put("data", encoded))
                 }
 
                 val envelope = JSONObject()
@@ -672,8 +675,8 @@ class QuickToolsActivity : Activity() {
                                 output.text = result.stderr.ifBlank { result.stdout }.take(4000)
                             }
                             else -> {
-                                showResult(result.stdout.toByteArray(Charsets.UTF_8))
-                                if (result.transportError == null && result.exitCode == 0) {
+                                val completedSuccessfully = showResult(result.stdout.toByteArray(Charsets.UTF_8))
+                                if (completedSuccessfully) {
                                     selectedFiles.clear()
                                     renderSelectedFiles()
                                 }
@@ -772,10 +775,28 @@ class QuickToolsActivity : Activity() {
     }
 
     private fun renderSelectedFiles() {
-        if (!::filesInfo.isInitialized) return
-        filesInfo.text = if (selectedFiles.isEmpty()) "لم يتم اختيار ملفات."
-        else selectedFiles.joinToString("\n") { file ->
-            file.name + "  •  " + (file.size?.let { formatBytes(it) } ?: "الحجم غير معروف")
+        if (!::filesContainer.isInitialized) return
+        filesContainer.removeAllViews()
+        if (selectedFiles.isEmpty()) {
+            filesContainer.addView(label("لم يتم اختيار ملفات.", 12, false))
+            return
+        }
+        selectedFiles.toList().forEach { file ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(5), dp(8), dp(5))
+                setBackgroundColor(0xFFFFFFFF.toInt())
+            }
+            row.addView(
+                label(file.name + "  •  " + (file.size?.let { formatBytes(it) } ?: "الحجم غير معروف"), 12, false),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            row.addView(actionButton("إزالة") {
+                selectedFiles.removeAll { it.uri == file.uri }
+                renderSelectedFiles()
+            })
+            filesContainer.addView(row, top(4))
         }
     }
 
@@ -785,7 +806,7 @@ class QuickToolsActivity : Activity() {
         else -> "$bytes B"
     }
 
-    private fun showResult(payload: ByteArray) {
+    private fun showResult(payload: ByteArray): Boolean {
         try {
             val result = JSONObject(String(payload, Charsets.UTF_8))
             lastSummary = result.optString("summary", "اكتملت العملية")
@@ -797,10 +818,13 @@ class QuickToolsActivity : Activity() {
             saveButton.isEnabled = lastOutput.isNotEmpty()
             copyAllButton.isEnabled = lastOutput.isNotEmpty()
             copySummaryButton.isEnabled = lastSummary.isNotEmpty()
-            if (!result.optBoolean("ok", false)) status.text = "لم تكتمل الأداة: " + lastSummary
+            val success = result.optBoolean("ok", false)
+            if (!success) status.text = "لم تكتمل الأداة: " + lastSummary
+            return success
         } catch (_: Exception) {
             status.text = "تعذر تحليل النتيجة."
             output.text = String(payload, Charsets.UTF_8).take(4000)
+            return false
         }
     }
 
