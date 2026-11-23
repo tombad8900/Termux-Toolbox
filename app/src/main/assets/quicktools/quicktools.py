@@ -265,6 +265,11 @@ def adapt_script_source(source, input_text):
             )):
                 continue
             first = node.args[0]
+            if function_name.endswith(".request") and len(node.args) > 1:
+                first = node.args[1]
+            if not isinstance(first, ast.Constant):
+                first = next((item.value for item in node.keywords
+                              if item.arg in ("url", "url_or_request") and isinstance(item.value, ast.Constant)), first)
             if isinstance(first, ast.Constant) and isinstance(first.value, str) and re.match(r"^https?://", first.value, re.I):
                 network_calls.append(first)
         if len(network_calls) == 1:
@@ -281,18 +286,17 @@ def adapt_script_source(source, input_text):
         adapted = adapted[:start] + replacement + adapted[end:]
 
     argv = []
-    if not replacements:
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or not dotted_name(node.func).endswith("add_argument"):
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not dotted_name(node.func).endswith("add_argument"):
                 continue
-            if not node.args or not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
-                continue
-            argument = node.args[0].value
-            normalized = argument.lstrip("-").replace("-", "_")
-            if url_name.search(normalized):
-                argv = [argument, external_url] if argument.startswith("-") else [external_url]
-                break
-    if not replacements and not argv:
+        if not node.args or not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
+            continue
+        argument = node.args[0].value
+        normalized = argument.lstrip("-").replace("-", "_")
+        if url_name.search(normalized):
+            argv = [argument, external_url] if argument.startswith("-") else [external_url]
+            break
+    if not argv and not replacements:
         reads_argv_one = any(
             isinstance(node, ast.Subscript) and (
                 (isinstance(node.value, ast.Attribute) and isinstance(node.value.value, ast.Name)
