@@ -88,8 +88,13 @@ class QuickToolsActivity : Activity() {
         scroll.addView(root)
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(outer)
-        // Prefer an already-installed local bundle; this also supports manual APK extraction.
-        loadTools()
+        val installedVersion = getSharedPreferences("quick_tools", MODE_PRIVATE)
+            .getInt("installed_version", 0)
+        if (installedVersion < INSTALL_VERSION) {
+            installTools()
+        } else {
+            loadTools()
+        }
     }
 
     private fun library() {
