@@ -33,7 +33,7 @@ def load_plugin(filename):
 
 def main():
     manifest = json.loads((ASSETS / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == 6
+    assert manifest["version"] == 7
     assert set(manifest["files"]) == EXPECTED - {"manifest.json"}
     archive_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsBundleArchive.kt").read_text(encoding="utf-8")
     installer_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsInstaller.kt").read_text(encoding="utf-8")
@@ -41,12 +41,12 @@ def main():
     activity_source = (ROOT / "app/src/main/java/com/tombad8900/termuxtoolbox/QuickToolsActivity.kt").read_text(encoding="utf-8")
     manifest_source = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
     assert "quicktools/tool_manager.py" in archive_source
-    assert 'manifest.get("version") != 6' in installer_source
+    assert 'manifest.get("version") != 7' in installer_source
     assert "QuickToolsSocketTransfer" in installer_source and "QuickToolsSocketTransfer" in activity_source
     assert '"127.0.0.1"' in socket_source and "MessageDigest.isEqual" in socket_source
     assert "content read" not in activity_source and "content write" not in activity_source
     assert "QuickToolsBundleProvider" not in manifest_source
-    assert "INSTALL_VERSION = 6" in activity_source
+    assert "INSTALL_VERSION = 7" in activity_source
     assert 'getInt("installed_version", 0)' in activity_source
     assert "ACTION_OPEN_DOCUMENT" in activity_source
     assert "offerMissingModule" in activity_source and '"-m", "pip", "install"' in activity_source
@@ -54,19 +54,21 @@ def main():
     assert "setOnLongClickListener" in activity_source
     runner_source = (ASSETS / "quicktools.py").read_text(encoding="utf-8")
     assert "TOOL_ID is not required" in runner_source
+    assert "adapt_script_source" in runner_source
+    assert "QUICKTOOLS_INPUT_URL" in runner_source
     runner_spec = importlib.util.spec_from_file_location("quicktools_adapter_test", RUNNER)
     runner_module = importlib.util.module_from_spec(runner_spec)
     runner_spec.loader.exec_module(runner_module)
-    static_code = 'page_url = "https://old.example/watch"\\nprint(page_url)\\n'
+    static_code = 'page_url = "https://old.example/watch"\nprint(page_url)\n'
     adapted_code, adapted_args, adaptation_note = runner_module.adapt_script_source(
         static_code, "https://new.example/watch/123"
     )
     assert "https://new.example/watch/123" in adapted_code
     assert adapted_args == [] and adaptation_note
     argparse_code = (
-        "import argparse\\nparser = argparse.ArgumentParser()\\n"
-        "parser.add_argument('--page-url', required=True)\\n"
-        "args = parser.parse_args()\\nprint(args.page_url)\\n"
+        "import argparse\nparser = argparse.ArgumentParser()\n"
+        "parser.add_argument('--page-url', required=True)\n"
+        "args = parser.parse_args()\nprint(args.page_url)\n"
     )
     unchanged, url_args, argparse_note = runner_module.adapt_script_source(
         argparse_code, "https://new.example/watch/456"
@@ -179,16 +181,16 @@ print(Counter(w.casefold() for w in words).most_common(10))
         assert raw_result["ok"] and "عدد الكلمات: 4" in raw_result["output"]
         assert "('one', 2)" in raw_result["output"]
 
-        hardcoded_url_script = 'page_url = "https://old.example/watch"\\nprint(page_url)\\n'
+        hardcoded_url_script = 'page_url = "https://old.example/watch"\nprint(page_url)\n'
         assert manage("save", "hardcoded_url", hardcoded_url_script).returncode == 0
         injected_url = run(["--tool", "hardcoded_url"], "https://new.example/watch/789", env=env)
         assert injected_url["ok"] and "https://new.example/watch/789" in injected_url["output"]
         assert "https://old.example/watch" not in injected_url["output"]
 
         argparse_url_script = (
-            "import argparse\\nparser = argparse.ArgumentParser()\\n"
-            "parser.add_argument('--page-url', required=True)\\n"
-            "args = parser.parse_args()\\nprint(args.page_url)\\n"
+            "import argparse\nparser = argparse.ArgumentParser()\n"
+            "parser.add_argument('--page-url', required=True)\n"
+            "args = parser.parse_args()\nprint(args.page_url)\n"
         )
         assert manage("save", "argparse_url", argparse_url_script).returncode == 0
         argparse_url = run(["--tool", "argparse_url"], "https://new.example/watch/999", env=env)
@@ -287,7 +289,7 @@ def run(raw, options):
         assert restored_deleted.returncode == 0 and path.exists()
         deleted = manage("delete", "manual_sample")
         assert deleted.returncode == 0 and not path.exists()
-        invalid = manage("save", "manual_sample", "def broken(:\\n")
+        invalid = manage("save", "manual_sample", "def broken(:\n")
         assert invalid.returncode != 0 and not path.exists()
         protected = manage("delete", "iptv_checker")
         assert protected.returncode != 0
