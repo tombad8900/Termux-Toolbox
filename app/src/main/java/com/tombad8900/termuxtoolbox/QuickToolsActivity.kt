@@ -546,42 +546,6 @@ class QuickToolsActivity : Activity() {
         }
     }
 
-    private fun managerAction(action: String, tool: Tool) {
-        val script = "python \"" + home + "/builtin/tool_manager.py\" " + action + " " + tool.id
-        client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
-            TermuxCommand.TERMUX_HOME, "إدارة الإضافة", timeoutMs = 20000L)) { result ->
-            val response = runCatching { JSONObject(result.stdout.trim()) }.getOrNull()
-            status.text = response?.optString("message") ?: if (result.isSuccess) "اكتملت العملية." else "فشلت العملية."
-            loadTools()
-        }
-    }
-
-    private fun readSource(tool: Tool, callback: (String?) -> Unit) {
-        if (!tool.filename.matches(Regex("[a-z][a-z0-9_]{1,39}\\.py(\\.disabled)?"))) {
-            callback(null)
-            return
-        }
-        val folder = if (tool.source == "builtin") "builtin" else "user"
-        val script = "cat \"" + home + "/" + folder + "/" + tool.filename + "\""
-        client.execute(TermuxCommand(TermuxCommand.TERMUX_PREFIX + "/bin/bash", listOf("-lc", script),
-            TermuxCommand.TERMUX_HOME, "قراءة كود الأداة", timeoutMs = 15000L)) {
-            callback(if (it.isSuccess) it.stdout else null)
-        }
-    }
-
-    private fun copyCode(code: String) {
-        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("quick-tool", code))
-        status.text = "تم نسخ كود الأداة."
-    }
-
-    private fun shareCode(tool: Tool, code: String) {
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-            type = "text/x-python"
-            putExtra(Intent.EXTRA_SUBJECT, tool.name)
-            putExtra(Intent.EXTRA_TEXT, code)
-        }, "مشاركة كود الأداة"))
-    }
-
     private fun loadTools() {
         status.text = "جارٍ تحميل الأدوات..."
         val script = "python \"" + home + "/builtin/quicktools.py\" --list-tools"
