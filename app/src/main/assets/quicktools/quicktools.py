@@ -186,7 +186,9 @@ def expects_path_input(tree):
             if node.func.attr in path_methods and isinstance(target, ast.Call):
                 if dotted_name(target.func).endswith("Path"):
                     return True
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open":
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open"
+                and node.args and isinstance(node.args[0], ast.Name)
+                and node.args[0].id in {"raw", "text", "path", "file", "file_path", "filepath", "input_path", "source", "filename"}):
             return True
     return False
 
