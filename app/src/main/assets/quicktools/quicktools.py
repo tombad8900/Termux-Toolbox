@@ -160,6 +160,36 @@ def uses_argument_files(tree):
     )
     return reads_argv or imports_argparse
 
+def dotted_name(node):
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        parent = dotted_name(node.value)
+        return parent + "." + node.attr if parent else node.attr
+    if isinstance(node, ast.Call):
+        return dotted_name(node.func)
+    return ""
+
+def expects_path_input(tree):
+    if tree is None:
+        return False
+    path_checks = {
+        "os.path.exists", "os.path.isfile", "os.path.isdir",
+        "os.path.getsize", "os.path.getmtime", "os.stat"
+    }
+    path_methods = {"exists", "is_file", "is_dir", "stat", "read_text", "read_bytes"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and dotted_name(node.func) in path_checks:
+            return True
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            target = node.func.value
+            if node.func.attr in path_methods and isinstance(target, ast.Call):
+                if dotted_name(target.func).endswith("Path"):
+                    return True
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open":
+            return True
+    return False
+
 def load_legacy(path):
     name = "quicktool_user_" + path.stem
     spec = importlib.util.spec_from_file_location(name, path)
@@ -197,40 +227,56 @@ def execute_tool(tool, args, raw_bytes):
             options = vars(args).copy()
             options["input_files"] = temp_paths
             options["input_file_names"] = [name for name, _ in files]
+            path_mode = bool(files) and expects_path_input(tree)
+            run_inputs = temp_paths if path_mode else [combined]
+            run_names = [name for name, _ in files] if path_mode else []
             captured_out, captured_err = io.StringIO(), io.StringIO()
+            per_file_outputs = []
+            per_file_summaries = []
+            per_file_ok = []
+            signature = inspect.signature(module.run)
+            parameters = list(signature.parameters.values())
+            positional = [item for item in parameters if item.kind in (
+                inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD
+            )]
+            has_varargs = any(item.kind == inspect.Parameter.VAR_POSITIONAL for item in parameters)
             previous_stdin = sys.stdin
             try:
-                sys.stdin = io.StringIO(combined)
                 with contextlib.redirect_stdout(captured_out), contextlib.redirect_stderr(captured_err):
-                    signature = inspect.signature(module.run)
-                    parameters = list(signature.parameters.values())
-                    positional = [item for item in parameters if item.kind in (
-                        inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD
-                    )]
-                    has_varargs = any(item.kind == inspect.Parameter.VAR_POSITIONAL for item in parameters)
-                    if has_varargs or len(positional) >= 2:
-                        result = module.run(combined, options)
-                    elif len(positional) == 1:
-                        result = module.run(combined)
-                    else:
-                        result = module.run()
+                    for index, current_input in enumerate(run_inputs):
+                        sys.stdin = io.StringIO(current_input)
+                        if has_varargs or len(positional) >= 2:
+                            result = module.run(current_input, options)
+                        elif len(positional) == 1:
+                            result = module.run(current_input)
+                        else:
+                            result = module.run()
+                        if isinstance(result, dict) and "output" in result:
+                            file_output = str(result.get("output", ""))
+                            file_summary = str(result.get("summary", "اكتملت الأداة"))
+                            file_ok = bool(result.get("ok", True))
+                        elif result is None:
+                            file_output, file_summary, file_ok = "", "اكتمل تشغيل الإضافة", True
+                        else:
+                            file_output, file_summary, file_ok = str(result), "اكتمل تشغيل الإضافة", True
+                        if path_mode and len(run_inputs) > 1:
+                            heading = run_names[index] if index < len(run_names) else f"ملف {index + 1}"
+                            per_file_outputs.append("===== " + heading + " =====\n" + file_output)
+                        else:
+                            per_file_outputs.append(file_output)
+                        per_file_summaries.append(file_summary)
+                        per_file_ok.append(file_ok)
             finally:
                 sys.stdin = previous_stdin
             printed = captured_out.getvalue()
             errors = captured_err.getvalue()
-            if isinstance(result, dict) and "output" in result:
-                output = str(result.get("output", ""))
-                if printed:
-                    output = printed + output
-                summary = str(result.get("summary", "اكتملت الأداة"))
-                ok = bool(result.get("ok", True))
-            elif result is None:
-                output, summary, ok = printed, "اكتمل تشغيل الإضافة", True
-            else:
-                output, summary, ok = printed + str(result), "اكتمل تشغيل الإضافة", True
+            output_parts = ([printed] if printed else []) + [part for part in per_file_outputs if part]
+            output = "\n".join(output_parts)
             if errors:
                 output = (output + "\n" + errors).strip()
-            return {"ok": ok, "summary": summary, "output": output,
+            summary = "\n".join(part for part in per_file_summaries if part)
+            ok = all(per_file_ok)
+            return {"ok": ok, "summary": summary or "اكتمل تشغيل الإضافة", "output": output,
                     "elapsed_ms": int((time.monotonic() - started) * 1000)}
 
         argv_files = temp_paths if files and uses_argument_files(tree) else []
