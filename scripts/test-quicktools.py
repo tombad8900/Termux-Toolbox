@@ -148,7 +148,7 @@ print(Counter(w.casefold() for w in words).most_common(10))
         assert raw_result["ok"] and "عدد الكلمات: 4" in raw_result["output"]
         assert "('one', 2)" in raw_result["output"]
 
-        file_large_text = "\\n".join(f"file-item-{index % 100}" for index in range(100_000))
+        file_large_text = "\n".join(f"file-item-{index % 100}" for index in range(100_000))
         file_large_payload = json.dumps({
             "__quicktools_payload__": 1,
             "text": "",
